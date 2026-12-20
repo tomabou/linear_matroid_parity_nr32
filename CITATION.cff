@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Please cite the paper and identify the revision of the Lean project you checked."
+type: software
+title: "Improved Deterministic Time Bounds for Linear Matroid Parity over Arbitrary Fields"
+authors:
+  - family-names: Matoya
+    given-names: Kazuki
+repository-code: "https://github.com/tomabou/linear_matroid_parity_nr32"
+keywords:
+  - matroid parity
+  - combinatorial optimization
+  - shortest augmenting paths
+  - rectangular matrix multiplication
+  - Lean 4

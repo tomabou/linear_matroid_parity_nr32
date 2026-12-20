@@ -1,0 +1,70 @@
+import UMP
+import Lean
+
+/-! Check that both results are imported theorems. Restate the input,
+feasibility, optimality and bills without using the target definitions.
+The first statement checks the same p and K for both width bounds. -/
+open UMP UMP.UnitCost
+
+open Lean in
+run_cmd do
+  let env ← getEnv
+  for goal in [`UMP.any_field_core, `UMP.real_core, `UMP.deterministic_unit_cost] do
+    let some (.thmInfo _) := env.find? goal
+      | throwError "missing theorem {goal}"
+    let some ix := env.getModuleIdxFor? goal
+      | throwError "expected an imported declaration for {goal}"
+    unless (`UMP).isPrefixOf env.header.moduleNames[ix.toNat]! do
+      throwError "theorem {goal} must be part of the UMP library"
+
+example :
+    ∀ (F : Type) [Field F] [DecidableEq F] (ε : ℝ), 0 < ε →
+    ∃ (p : Code F Unit (Array Bool)) (K : ℝ), 0 < K ∧
+      (∀ (r n : ℕ) (A : Matrix (Fin r) (Fin n × Bool) F),
+        (0 < r ∧ A.rank = r) →
+        let z := p.run A ()
+        let s := Finset.univ.filter fun j : Fin n => z.1[j.val]? = some true
+        (z.1.size = n ∧
+          (LinearIndependent F (fun x : ↥s × Bool => fun i => A i (x.1.val, x.2)) ∧
+            ∀ t : Finset (Fin n),
+              LinearIndependent F (fun x : ↥t × Bool => fun i => A i (x.1.val, x.2)) →
+              t.card ≤ s.card) ∧
+          (z.2 : ℝ) ≤ K * ((↑(Nat.log 2 n / r) : ℝ) + 1) *
+            (↑(2*n) : ℝ) * (r : ℝ)^((3 : ℝ)/2 + ε)) ∧
+          (z.2 : ℝ) ≤ K * (↑(2*n) : ℝ) *
+            ((r : ℝ)^((3 : ℝ)/2 + ε) + (↑(Nat.log 2 n) : ℝ) * Real.sqrt r)) ∧
+      ∀ (b r n : ℕ) (A : Matrix (Fin r) (Fin n × Bool) F),
+        (0 < r ∧ A.rank = r) → n ≤ 2^(b*r) →
+        let z := p.run A ()
+        let s := Finset.univ.filter fun j : Fin n => z.1[j.val]? = some true
+        z.1.size = n ∧
+          (LinearIndependent F (fun x : ↥s × Bool => fun i => A i (x.1.val, x.2)) ∧
+            ∀ t : Finset (Fin n),
+              LinearIndependent F (fun x : ↥t × Bool => fun i => A i (x.1.val, x.2)) →
+              t.card ≤ s.card) ∧
+          (z.2 : ℝ) ≤ K * ((b : ℝ) + 1) * (↑(2*n) : ℝ) *
+            (r : ℝ)^((3 : ℝ)/2 + ε) :=
+  UMP.any_field_core
+
+example (ε : ℝ) (he : 0 < ε) : UMP.AnyFieldSpec ℝ ε := UMP.real_core ε he
+#print axioms UMP.any_field_core
+#print axioms UMP.real_core
+
+example : UnitCost.Target := UMP.deterministic_unit_cost
+
+example :
+    ∀ (F : Type) [Field F] [Fintype F] [DecidableEq F] (ε : ℝ), 0 < ε →
+    ∃ (p : Code F Unit (Array Bool)) (K : ℝ), 0 < K ∧
+      ∀ (r n : ℕ) (A : Matrix (Fin r) (Fin n × Bool) F),
+      (0 < r ∧ A.rank = r) →
+      let z := p.run A ()
+      let s := Finset.univ.filter fun j : Fin n => z.1[j.val]? = some true
+      z.1.size = n ∧
+        (LinearIndependent F (fun x : ↥s × Bool => fun i => A i (x.1.val, x.2)) ∧
+          ∀ t : Finset (Fin n),
+            LinearIndependent F (fun x : ↥t × Bool => fun i => A i (x.1.val, x.2)) →
+            t.card ≤ s.card) ∧
+        (z.2 : ℝ) ≤ K * (↑(2*n) : ℝ) * (r : ℝ)^((3 : ℝ)/2 + ε) :=
+  UMP.deterministic_unit_cost
+
+#print axioms UMP.deterministic_unit_cost

@@ -1,0 +1,10 @@
+Improved Deterministic Time Bounds for Linear Matroid Parity over Arbitrary Fields
+Kazuki Matoya
+
+Abstract
+
+Given a full-row-rank $r\times M$ matrix with $M=2n$ columns partitioned into pairs, linear matroid parity asks for a maximum number of pairs whose columns are jointly independent. Over any field $F$ with exact unit-cost arithmetic and equality tests, we give a deterministic algorithm using $O_{F,\varepsilon}(Mr^{3/2+\varepsilon}+M\sqrt r\log_2 n)$ operations for every $\varepsilon>0$ and $r\ge1$. For $\varepsilon<1/2$ this improves on the deterministic $O(Mr^2)$ bound of Hamada and Iwata whenever $\log n=o(r^{3/2})$. Over a fixed finite field, grouping identical ordered pairs gives $O_{F,\varepsilon}(Mr^{3/2+\varepsilon})$ for every input width. The main step turns one shortest augmenting path search into a phase that exhausts the current shortest length. Disjoint exchanges can cancel in a joint determinant. We retain the matrix at the first contact between trees and test the cumulative exchange. A tightness identity reduces each blossom boundary to a space of signed minors, so local decisions can be revised within the same phase. For each program a Lean 4 proof establishes optimality and the cost bound for the same evaluation.
+
+Keywords
+
+Linear matroid parity, blocking phases, shortest augmenting paths, rectangular matrix multiplication, Lean 4

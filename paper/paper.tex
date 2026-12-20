@@ -1,0 +1,3471 @@
+% Compile with pdfLaTeX. Two or three runs resolve cross-references.
+% Both figures and the bibliography are included in this file.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=28mm,top=27mm,bottom=27mm,headheight=15pt,headsep=8mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,array,tabularx,enumitem}
+\usepackage{tikz,fancyhdr,xcolor,titlesec,needspace,xurl}
+\definecolor{ink}{HTML}{16314A}
+\definecolor{sea}{HTML}{00665F}
+\definecolor{shade}{HTML}{E4EDED}
+\usepackage[unicode,colorlinks,linkcolor=sea,citecolor=sea,urlcolor=sea,pdfauthor={Kazuki Matoya}]{hyperref}
+\hypersetup{pdftitle={Improved Deterministic Time Bounds for Linear Matroid Parity over Arbitrary Fields}}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\shortTitle}{Deterministic linear matroid parity over arbitrary fields}
+\linespread{1.023}
+\newcommand{\AuthorName}{Kazuki Matoya}
+
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\color{ink}\sffamily\small\AuthorName}
+\fancyhead[R]{\color{ink}\sffamily\small\shortTitle}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\numberwithin{equation}{section}
+\setlist{topsep=4pt,itemsep=2.5pt,parsep=0pt,leftmargin=*}
+\setlength{\parindent}{1.25em}
+\setlength{\emergencystretch}{2.3em}
+\setlength{\parskip}{1.2pt}
+\raggedbottom
+\widowpenalty=9000\clubpenalty=9000
+\newcommand{\code}[1]{\textnormal{\small\texttt{#1}}}
+\newenvironment{procedure}[1]{\par\smallskip\noindent\begin{minipage}{\linewidth}\color{ink}\hrule height .8pt\vspace{4pt}%
+\textsf{\bfseries #1}\par\vspace{4pt}\hrule height .3pt\vspace{3pt}\normalcolor\small\begin{enumerate}[label=\textsf{\bfseries\arabic*.},leftmargin=2em,itemsep=3pt,topsep=3pt]}{\end{enumerate}\vspace{2pt}\hrule height .5pt\end{minipage}\par\smallskip}
+
+\setlength{\intextsep}{6pt}
+\setlength{\abovecaptionskip}{6pt}
+\usepackage{bookmark}
+\hypersetup{pdfsubject={Deterministic bounds over arbitrary and fixed finite fields, formalized in Lean 4},
+ pdfkeywords={linear matroid parity, blocking phases, shortest augmenting paths, rectangular matrix multiplication, Lean 4}}
+\titleformat{\section}{\normalfont\large\bfseries\color{ink}}{\thesection}{.7em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries\color{ink}}{\thesubsection}{.7em}{}
+
+\renewenvironment{abstract}{\small\begin{list}{}{\setlength{\leftmargin}{1.3em}\setlength{\rightmargin}{1.3em}\setlength{\topsep}{3pt}}\item[]\textbf{Abstract.}\enspace}{\end{list}}
+\title{Improved Deterministic Time Bounds for Linear Matroid Parity over Arbitrary Fields}
+\author{Kazuki Matoya}
+\date{}
+\newcommand{\repo}{https://github.com/tomabou/linear_matroid_parity_nr32}
+\newcommand{\filelink}[2]{\href{\repo/blob/HEAD/#1}{\code{#2}}}
+\newcommand{\module}[1]{\filelink{UMP/#1.lean}{#1}}
+\begin{document}
+\thispagestyle{plain}
+\pdfbookmark[1]{Title and abstract}{title}
+\begin{center}
+{\fontsize{18.5}{22.5}\selectfont\bfseries\color{ink}Improved Deterministic Time Bounds for\\[3pt]Linear Matroid Parity over Arbitrary Fields\par}
+\vspace{9pt}
+{\large\AuthorName\par}
+\end{center}
+
+\begin{abstract}
+Given a full-row-rank $r\times M$ matrix with $M=2n$ columns
+partitioned into pairs, linear matroid parity asks for a maximum
+number of pairs whose columns are jointly independent.
+Over any field $F$ with exact unit-cost arithmetic and equality tests,
+we give a deterministic algorithm using
+$O_{F,\varepsilon}(Mr^{3/2+\varepsilon}+M\sqrt r\log_2 n)$
+operations for every $\varepsilon>0$ and $r\ge1$.
+For $\varepsilon<1/2$ this improves on the deterministic $O(Mr^2)$
+bound of Hamada and Iwata whenever $\log n=o(r^{3/2})$.
+Over a fixed finite field, grouping identical ordered pairs gives
+$O_{F,\varepsilon}(Mr^{3/2+\varepsilon})$ for every input width.
+The main step turns one shortest augmenting path search into a
+phase that exhausts the current shortest length. Disjoint exchanges
+can cancel in a joint determinant. We retain the matrix at the first
+contact between trees and test the cumulative exchange. A tightness
+identity reduces each blossom boundary to a space of signed minors,
+so local decisions can be revised within the same phase.
+For each program a \href{\repo/blob/HEAD/UMP/UnitDeterministic.lean}{Lean~4 proof}
+establishes optimality and the cost bound for the same evaluation.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+Graph matching and linear matroid intersection admit a common
+description. Represent an edge $uv$ by the pair $(e_u,e_v)$ of
+coordinate vectors. A set of edges is a matching exactly when all
+its vectors are independent. For two matroids represented over the
+same field by columns $a_j,b_j$, the pairs $((a_j,0),(0,b_j))$
+in the direct sum encode common independence. In \emph{linear matroid
+parity} the pairs are arbitrary. We study the unweighted problem,
+in which every selected pair contributes one to the objective.
+
+\paragraph{Background.}
+Lawler introduced matroid parity~\cite{Lawler}. For general matroids
+given by an independence oracle the problem can require exponentially
+many queries~\cite{Lovasz,JK}. Lov\'asz showed that a linear
+representation permits a deterministic polynomial algorithm and
+developed applications of matroid matching~\cite{Lovasz,Applications}.
+Gabow and Stallmann~\cite{GS} gave an augmenting path algorithm.
+Iwata and Kobayashi~\cite{IK} obtained a polynomial algorithm for
+the weighted problem. A separate formalization treats weighted
+parity \emph{bases} with bounded integer weights in a word RAM
+model~\cite{WordParity}. Even rank does not guarantee a parity basis.
+
+\paragraph{Comparison of time bounds.}
+Let $M=2n$ be the number of columns, $r$ the rank and
+$L=\lfloor\log_2 n\rfloor$. Table~\ref{tab:bounds} separates
+the cost of handling the width of the input from the main term.
+Ordering and merging labels during the searches contribute the term
+$O(M\sqrt r\,L)$. The linear algebra uses only operations in the
+input field.
+
+\begin{table}[!htb]
+\centering\small
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.23}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llll@{}}
+\toprule
+Algorithm & Type & Field & Time bound\\
+\midrule
+Gabow and Stallmann~\cite{GS} & Deterministic & Arbitrary & $O(Mr^\omega)$\\
+Hamada and Iwata~\cite{HI} & Deterministic & Arbitrary & $O(Mr^2)$\\
+\textbf{This work} (Thm.~\ref{thm:main}) & Deterministic & Arbitrary &
+{\boldmath$O_{F,\varepsilon}(M(r^{3/2+\varepsilon}+\sqrt r\,L))$}\\
+\textbf{This work} (Thm.~\ref{thm:finite}) & Deterministic & Fixed finite $F$ &
+{\boldmath$O_{F,\varepsilon}(Mr^{3/2+\varepsilon})$}\\
+\midrule
+Cheung, Lau and Leung~\cite{CLL} & Randomized & Large sampling field & $O(Mr^{\omega-1})$\\
+\bottomrule
+\end{tabular*}
+\caption{Unweighted linear matroid parity under unit-cost field
+operations. Here $L=\lfloor\log_2 n\rfloor$, $\omega$ is a feasible exponent for square matrix
+multiplication and $\varepsilon>0$ is arbitrary.}\label{tab:bounds}
+\end{table}
+
+The deterministic bounds in the arbitrary-field rows treat
+operations and equality tests in the given field as exact.
+The randomized algorithm uses a skew-symmetric matrix
+formulation~\cite{GI,CLL}. Its error bound requires random
+substitutions from a sufficiently large set of field elements,
+possibly in an extension field. Both of our algorithms work
+directly over the input field, including $\mathbb F_2$.
+
+\paragraph{From a shortest path to a blocking phase.}
+Given the fundamental matrix, Hamada and Iwata's search finds a
+shortest augmentation in $O(Mr)$ time~\cite[Theorem 1.1 and Lemma 4.59]{HI}.
+Measure its length $\ell$ by the
+number of pairs whose membership changes. If $u$ pairs are still
+missing from an optimum, then $u(\ell+1)\le r$. Thus once $\ell$
+reaches $\sqrt r$, at most $\sqrt r$ further augmentations are needed.
+The difficulty lies in the shorter lengths.
+
+In bipartite matching, Hopcroft and Karp~\cite{HK} exhaust one
+shortest length per phase. The distance estimate suggests the same strategy here. Sharing a search
+is difficult even for graphic matroid parity~\mbox{\cite[Section 1.1]{Terao}}.
+We work with a dense
+matrix representation. Our goal is a phase whose cost grows
+sublinearly in the number of augmentations that it accounts for.
+
+\paragraph{Why disjointness does not suffice.}
+Over $\mathbb F_2$ take coordinate vectors $e_0,\ldots,e_3$ and the pairs
+\[
+ (e_0+e_2,e_1),\qquad (e_0+e_1+e_2,e_3),\qquad (e_0,e_2).
+\]
+Starting with the coordinate basis, either of the first two pairs
+can enter by replacing two basis positions. Their individual exchange
+matrices on rows $0,1$ and $2,3$, respectively, are identities.
+Both the row sets and the pair labels are disjoint. Yet the first
+column of the second pair is the sum of the two columns of the first.
+Their joint exchange matrix is singular. In fact, choosing the first
+pair blocks all insertions, although the last two pairs form a basis.
+Thus a certificate of simultaneous feasibility has to control the
+entire change of basis. This example also distinguishes blocking
+a length from finding the longest possible sequence at that length.
+
+\subsection{Main results and scope}
+Write $[n]=\{0,\ldots,n-1\}$. The label $(j,b)$ denotes member
+$b\in\{0,1\}$ of pair $j$, even when two columns coincide. Throughout,
+$A\in F^{r\times([n]\times\{0,1\})}$ is \emph{admissible} if
+$r>0$ and $\operatorname{rank}A=r$. Thus $r\le 2n$ and $n\ge1$.
+A solution is a Boolean array of length $n$ whose marked pairs have
+jointly independent columns and maximum cardinality. All costs below
+use the arithmetic and comparison model of Section~\ref{sec:model}.
+
+\begin{theorem}[Arbitrary fields]\label{thm:main}
+Fix a field $F$ with decidable equality and $\varepsilon>0$.
+There are a deterministic program $p$ and a constant $K>0$,
+depending only on $F$ and $\varepsilon$, such that on every
+admissible input $A$, evaluation of $p$ returns a solution at cost
+\begin{equation}\label{eq:any}
+        c\le K M\bigl(r^{3/2+\varepsilon}+\sqrt r\,\lfloor\log_2 n\rfloor\bigr).
+\end{equation}
+The same evaluation also satisfies
+$c\le K(1+\lfloor(\log_2 n)/r\rfloor) M r^{3/2+\varepsilon}$.
+In particular, for every integer $b\ge0$ the same $p$ and $K$
+give $c\le K(b+1)M r^{3/2+\varepsilon}$ whenever $n\le 2^{br}$.
+\end{theorem}
+
+\begin{theorem}[Fixed finite fields]\label{thm:finite}
+Fix a finite field $F$ with decidable equality and $\varepsilon>0$.
+There are a deterministic program $p_F$ and a constant $K_F>0$,
+depending only on $F$ and $\varepsilon$, such that on every
+admissible input $A$, evaluation of $p_F$ returns a solution at cost
+\begin{equation}\label{eq:finite}
+        c\le K_F\, M r^{3/2+\varepsilon}.
+\end{equation}
+\end{theorem}
+
+In both statements the field is fixed before the input. The first
+program needs only field operations and equality tests on scalars.
+The second also uses an enumeration of $F$. It retains one
+representative of each ordered pair of columns, runs the first
+program on these representatives and lifts the answer.
+Over a field of size $s$, at most $s^{2r}$ pairs remain. This is
+exactly the kind of width bound needed in Theorem~\ref{thm:main}.
+The cost of grouping and lifting is linear in $Mr$ for fixed $s$.
+We make no uniformity claim as $s$ grows.
+
+\paragraph{When does the bound improve?}
+Fix $0<\varepsilon<1/2$. Dividing \eqref{eq:any} by $Mr^2$
+gives at most $K(r^{-1/2+\varepsilon}+L/r^{3/2})$. Thus the new
+bound is $o(Mr^2)$ whenever $\log n=o(r^{3/2})$ as $r\to\infty$.
+If $\log_2 n\le a r^{1+\varepsilon}$ for a constant $a>0$,
+then already $c\le K(1+a)Mr^{3/2+\varepsilon}$.
+Theorem~\ref{thm:finite} gives the same order without a width
+restriction. For very wide inputs over infinite fields the
+$O(Mr^2)$ bound can be smaller.
+If the optimum has $\nu$ pairs,
+Hamada and Iwata~\cite[Remark 1.2]{HI} also give an output-sensitive
+bound of $O(Mr(1+\nu))$ including the input scan. This bound is
+smaller when $\nu=o(r^{1/2+\varepsilon})$.
+
+Theorem~\ref{thm:main} applies to $\mathbb Q$ and $\mathbb R$.
+Over $\mathbb R$ the model assumes, in particular, that testing
+whether a pivot is exactly zero costs one operation. The result
+gives neither a bit bound for rational arithmetic nor a stability
+guarantee for floating-point computations. The asymptotic choice
+of a multiplication scheme gives no practical crossover size.
+
+\subsection{How the algorithm shares one search}
+Fix an independent selection $J$ admitting no gain shorter than
+$\ell=2k+1$. A gain increases the number of pairs by one.
+Maximizing $k|U|+|J\cap U|$ over independent selections exposes
+a face of their convex hull containing $J$. A selection $U$ on
+this face with $t$ extra pairs differs from $J$ in exactly
+$t\ell$ positions. We call it a tight endpoint. Three steps turn
+this observation into an algorithm.
+
+\begin{enumerate}
+\item \emph{Test the endpoint.}
+At the first contact between trees in a synchronized search, keep
+the matrix and the laminar family of blossom cuts. Equality in a
+sum of nonnegative slacks forces every contributing matching term
+of a tight exchange to cross each positive cut once. This holds
+for the entire support, before any cancellation of terms.
+\item \emph{Allow local replacement.}
+One crossing makes the exterior test linear in a vector of signed
+minors for each cut. Tabulate a basis of realizable vectors at
+each size. The algorithm appends records to an auxiliary minor.
+Only the last record of a growing block determines its input pairs,
+so a later success can revise an earlier choice. A sequence of
+shortest gains leading to the final endpoint exists even when
+successive decoded selections do not form such a sequence.
+\item \emph{Pay for the sweep.}
+At the outermost level each extension is decided by a sequence
+of linked $2\times2$ minors. A failed comparison certifies a
+dependence that persists under later pivots. Scan the central
+pairs once and apply accumulated numerical updates by rectangular
+multiplication. The number of successes controls the cost of a
+phase, and the deficit bound controls their sum.
+\end{enumerate}
+
+\noindent
+Write $m$ for the number of pairs passed to the common algorithm
+and $N=2m$. Thus $m=n$ in Theorem~\ref{thm:main}, whereas
+$m\le |F|^{2r}$ in Theorem~\ref{thm:finite}. Set
+$\delta=\varepsilon/2$ and $H=1+\lfloor(\log_2 m)/r\rfloor$.
+The critical estimate below is the cost of a short phase with
+$t$ gains. A single phase can have many more than $\sqrt r$ gains.
+Only the search pays for $H$ and it runs once per phase.
+For the numerical updates we use the all-fields bound
+$\omega_F(1,\tfrac12,1)=2$~\cite{AVZ,OAI}. Tiling keeps the
+exponent slack on $r$ even when $N$ is much larger.
+
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+Operation & Cost bound & Reference\\
+\midrule
+Group and lift (finite fields) & $O_F(Mr)$ & \S\ref{sec:model}\\
+Lengths 1 and 3 together & $O_{F,\delta}(Nr^{3/2+\delta})$ & Prop.~\ref{prop:prefix}\\
+Short phase, $5\le\ell<\sqrt r$ & $O_{F,\delta}(Nr(H+r^\delta\sqrt{1+t}))$ & Prop.~\ref{prop:phasecost}\\
+One long search & $O(NrH)$ & Prop.~\ref{prop:phasecost}\\
+Restore $a$ exchanged rows & $O_{F,\delta}((1+a/\sqrt r)Nr^{1+\delta})$ & Lemma~\ref{lem:restore}\\
+\bottomrule
+\end{tabular*}
+\end{center}
+Restoration is charged separately for each short hit and each
+long gain. Section~\ref{sec:schedule} gives the algorithm,
+Section~\ref{sec:total} sums the costs and Section~\ref{sec:lean}
+identifies the corresponding formal statements.
+
+\section{Exchange distance and tight endpoints}\label{sec:metric}
+
+For a set $J$ of pair indices let $V(J)$ denote the set of both column
+labels of every pair in $J$, and let $\langle J\rangle$ be the span of
+the corresponding columns. Thus $J$ is independent if
+$\dim\langle J\rangle=2|J|$. Write $\nu$ for the maximum size of an
+independent set of pairs. For independent $J,U$, put
+\[
+ d(J,U)=|J\triangle U|=|J|+|U|-2|J\cap U|.
+\]
+A \emph{gain} from $J$ to $U$ is a change with $|U|=|J|+1$.
+Its support is $J\triangle U$ and its length is $d(J,U)$.
+We count pairs throughout. Removing $a$ pairs requires adding $a+1$,
+so every gain has odd length. For $k\ge0$
+and $\ell=2k+1$, write $\mathrm{Ready}_k(J)$ if $J$ is independent
+and admits no gain shorter than $\ell$. A phase starts with this
+condition and aims to establish $\mathrm{Ready}_{k+1}$. The results
+of this section hold over any field.
+
+\subsection{Comparing with an arbitrary larger selection}
+
+\begin{lemma}[Distance comparison]\label{lem:compare}
+If $\mathrm{Ready}_k(J)$ and $U$ is independent with $|U|=|J|+t$,
+$t>0$, then there are $t$ gains from $J$ with pairwise disjoint
+supports contained in $J\triangle U$. Consequently
+\begin{equation}\label{eq:compare}
+                 t\ell\le d(J,U),\qquad t(\ell+1)\le 2|U|\le r.
+\end{equation}
+If $t\ell=d(J,U)$, each of these gains has length $\ell$ and their
+supports partition $J\triangle U$.
+\end{lemma}
+
+\begin{proof}
+Contract the common pairs $J\cap U$ by passing to the quotient by
+their span. Write $X=J\setminus U$ and $Y=U\setminus J$. In this
+quotient both sets are independent. Let $P,Q$ be their spans,
+respectively. We need a projection onto $Q$ whose restriction to $P$
+is injective. This exists even over the two-element field. Indeed,
+choose a maximal subspace $W$ with $P\cap W=Q\cap W=\{0\}$. If $Q+W$
+is proper then so is $P+W$, by $\dim P\le\dim Q$. Two proper subspaces
+cannot cover a vector space. In the incomparable case the sum of a
+vector in each but outside the other lies in neither. A vector outside
+both sums would enlarge $W$ by one dimension while preserving both
+zero intersections, a contradiction. Hence projection along $W$
+fixes the columns of $Y$ and preserves independence of $X$.
+Any family of projected columns that is independent lifts to an
+independent family in the quotient. Restoring the common pairs
+then gives independence in the original space.
+
+Extend the projected columns of $X$ by $2t$ individual vectors to a
+basis of $Q$. In that basis the columns of $Y$ form a nonsingular
+square matrix $M$. Its rows come in pairs except for the $2t$
+individual rows, and all columns come in pairs. We apply the
+partition argument of Hamada and Iwata~\cite[Section~3.4]{HI} to
+the determinant of this matrix.
+
+Represent each determinant term by a perfect matching of rows to
+columns. Add the fixed edges joining mates on both sides. Only the
+$2t$ individual rows have degree one. All other vertices have degree
+two, so the components consist of cycles and exactly $t$ paths.
+A single matching need not certify that the minor of a path is
+nonsingular, because different terms may cancel.
+
+Let $c(\pi)$ be the sum, with signs, of the terms having component
+partition $\pi$. Since $\sum_\pi c(\pi)=\det M\ne0$, choose $\pi$
+with $c(\pi)\ne0$ and $c(\pi')=0$ for every strict refinement $\pi'$.
+Write $R_B,C_B$ for the rows and columns in a block $B\in\pi$.
+They are equinumerous by the matching. Set the entries of $M$ between
+different blocks to zero to obtain $M_\pi$. All mate edges already
+lie within blocks. A matching uses only within-block entries exactly
+when its component partition refines $\pi$. Consequently
+\[
+  \pm\prod_{B\in\pi}\det M[R_B,C_B]
+    = \det M_\pi
+    = \sum_{\pi'\text{ refining }\pi} c(\pi')
+    = c(\pi)\ne0 .
+\]
+The sum includes $\pi$ itself. Thus every path block gives a
+nonsingular minor of $M$, including in characteristic two.
+
+A path block involving $a$ old pairs has $2a+2$ rows and hence $a+1$
+incoming pairs. Replace the basis vectors indexed by its rows with
+the columns of those incoming pairs. Expansion along the unchanged
+basis vectors gives, up to sign, the corresponding nonzero minor.
+Dropping the remaining individual vectors and lifting yields a gain
+from $J$.
+The $t$ paths use disjoint labels, so the sum of their lengths is at
+most $d(J,U)$ and at least $t\ell$. Equality gives the partition
+assertion. Finally $d(J,U)+t=2|U\setminus J|\le2|U|$.
+\end{proof}
+
+In particular an independent selection is optimal exactly when it
+has no gain.
+If $|J|<\nu$ and $\ell$ is the shortest length, its deficit satisfies
+\begin{equation}\label{eq:deficit}
+                  (\nu-|J|)(\ell+1)\le r .
+\end{equation}
+All gains supplied by the lemma start at the same $J$. To pass from
+this simultaneous statement to a sequence we need the equality case.
+
+\subsection{Changing the reference selection}
+
+For fixed $k$ assign weight $k+1$ to pairs in $J$ and $k$ to all others.
+The weight of $U$ and its loss relative to $J$ are
+\begin{align*}
+ w_J(U)&=k|U|+|J\cap U|,\\
+ L_J(U)&=(k+1)|J|-w_J(U)
+   =\tfrac12\bigl(d(J,U)-\ell(|U|-|J|)\bigr).
+\end{align*}
+When $\mathrm{Ready}_k(J)$ holds, $L_J(U)\ge0$ for every independent
+$U$, by Lemma~\ref{lem:compare} for larger sets and directly otherwise.
+Call $U$ a \emph{tight endpoint} from $J$ if it is independent and
+$L_J(U)=0$. Necessarily $|U|\ge|J|$.
+
+\begin{lemma}[Residual endpoints]\label{lem:residual}
+Suppose $\mathrm{Ready}_k(J)$ and $T$ is tight from $J$. Then
+$\mathrm{Ready}_k(T)$, and for every independent $U$,
+\begin{equation}\label{eq:loss}
+ L_T(U)=L_J(U)+|(J\triangle T)\cap(T\triangle U)|.
+\end{equation}
+Thus $U$ is tight from $T$ exactly when it is tight from $J$ and
+$J\triangle T\subseteq J\triangle U$. Every gain from $T$ to $U$ has length
+at least $\ell+2|(J\triangle T)\cap(T\triangle U)|$. Moreover, the tight endpoints of size $|J|+t$ from $J$ are
+precisely those reachable by $t$ consecutive gains of length $\ell$.
+\end{lemma}
+
+\begin{proof}
+The distance identity
+\[
+ d(J,U)=d(J,T)+d(T,U)-2|(J\triangle T)\cap(T\triangle U)|
+\]
+and $L_J(T)=0$ give \eqref{eq:loss}. Both terms on its right are
+nonnegative. For a gain to $U$ the left side equals
+$(d(T,U)-\ell)/2$, proving the stated lower bound and readiness.
+The intersection term vanishes precisely when every label changed
+between $J$ and $T$ is still changed at $U$. This gives the
+characterization of tightness from $T$ and, by iteration, shows that
+a chain of length-$\ell$ gains ends at a tight set.
+
+Conversely, let $U$ be tight from $J$ with $t>0$. Choose one gain
+$J\to J'$ from the equality case of Lemma~\ref{lem:compare}. It has
+length $\ell$, hence $J'$ is tight from $J$, and
+$J\triangle J'\subseteq J\triangle U$. The first part of this lemma
+now makes $U$ tight from $J'$. Induct on $t$, using $d(J,U)=0$
+in the base case. At every step the gain is shortest by readiness.
+\end{proof}
+
+This distinction between a chain and its endpoint allows the algorithm
+to revise earlier choices. For instance, if $T,U$ are both tight
+from $J$ and $|U|=|T|+1$, then
+\[
+ d(T,U)=\ell+2\,|(J\triangle T)\setminus(J\triangle U)|.
+\]
+Thus a revision may move farther than $\ell$. A
+length-$\ell$ gain from $T$ must avoid \emph{all} of $J\triangle T$.
+If no tight endpoint from $J$ larger than $T$ has support
+containing $J\triangle T$, then
+$\mathrm{Ready}_{k+1}(T)$. Conversely, any such endpoint gives a
+length-$\ell$ first step from $T$. For the cost analysis one can
+choose a witnessing chain after the last revision of a phase.
+
+\subsection{Realizing an endpoint by one basis exchange}
+
+Complete $V(J)$ to a basis by a set $S$ of columns of the identity
+matrix $I_r$. Call these columns \emph{singletons}, with labels
+distinct from the input labels. Such a completion exists since the
+identity columns span the ambient space. In particular,
+$2|J|+|S|=r$. We distinguish the labels of the singletons from
+their positions in a packed array.
+
+\begin{lemma}[Completion with surviving singletons]\label{lem:tightspan}
+If $\mathrm{Ready}_k(J)$ and $U$ is tight from $J$, then
+$\langle J\rangle\subseteq\langle U\rangle$. Consequently $V(U)$
+can be completed using a subset of $S$. The same assertion holds
+relative to any current completion of a tight $T$ for an endpoint
+tight from $T$.
+\end{lemma}
+\begin{proof}
+By tightness, $U$ maximizes $w_J$ over independent selections.
+Suppose a column $v$ of a pair $j\in J\setminus U$ lies outside
+$\langle U\rangle$. Adjoining $v$ preserves independence. If its mate
+can also be adjoined, adding $j$ increases $w_J$ by $k+1$,
+contradicting maximality. Otherwise express the mate in the independent
+family $V(U)$ together with $v$. Some column of a pair in $U\setminus J$
+has a nonzero coefficient, since the columns of $J$ are independent.
+Replace this column by the mate, a valid exchange since its
+coefficient is nonzero, and discard the other column of the displaced
+pair. The resulting independent selection has size $|U|$ and overlap
+with $J$ larger by one, again impossible. This proves the
+inclusion. Now $V(U)$ and $S$ span the whole space, so one may extend
+$V(U)$ within their union. Apply the same proof at $T$ using
+Lemma~\ref{lem:residual}.
+\end{proof}
+
+Let $B$ be the ordered basis matrix on $V(J)\sqcup S$. Write
+$D=B^{-1}A$ and let $C$ be its restriction to the nonbasic columns.
+With basic labels first define the alternating matrix
+\[
+           K_{\rm in}=\begin{pmatrix}0&C\\-C^{\mathsf T}&0\end{pmatrix}.
+\]
+For a proposed pair selection $U$ and $S'\subseteq S$, write
+$P=J\triangle U$, $\Sigma=S\setminus S'$,
+$R=V(J\setminus U)\sqcup\Sigma$ and $L=V(U\setminus J)$.
+If $|R|=|L|=a$, then in row-first order
+\begin{equation}\label{eq:basicpf}
+ \operatorname{Pf} K_{\rm in}[V(P)\sqcup\Sigma]
+                =(-1)^{a(a-1)/2}\det C[R,L].
+\end{equation}
+Indeed the matching expansion pairs rows with columns, giving the
+determinant signs and the common sign for interleaving the two sides.
+With unequal sides the restriction is singular and the proposed
+basis has the wrong size. With equal sides, expand the proposed
+basis determinant in $B$ coordinates along its unchanged columns.
+The remaining determinant is $\pm\det C[R,L]$. Thus $V(U)\sqcup S'$
+is a basis exactly when the restriction is nonsingular. The empty
+minor has determinant one. The Pfaffian identity $\det K=(\operatorname{Pf}K)^2$
+for even alternating matrices is polynomial over the integers and
+holds also in characteristic two.
+
+Call a gain together with a choice of such a completion an
+\emph{augmentation}. For a tight endpoint $U$ with $t=|U|-|J|$,
+choose a completion as in Lemma~\ref{lem:tightspan}. Then
+\[
+ |P|=t\ell,\qquad |\Sigma|=2t,\qquad
+ a=2|U\setminus J|=|P|+t=t(\ell+1).
+\]
+In particular every shortest gain admits a completion, by taking
+$\ell$ equal to its length. If $T$ is already tight from $J$ with
+a chosen completion $S_T\subseteq S$, every length-$\ell$ gain
+from $T$ can use a completion obtained by deleting two members of
+$S_T$. Lemmas~\ref{lem:residual} and~\ref{lem:tightspan} therefore
+give a nested extension of the cumulative support in both the input
+and the singleton labels. One can test the entire phase on the
+dictionary at its start and apply the final exchange only once.
+
+\section{The program and its accounting}\label{sec:model}
+
+\subsection{Arithmetic, comparisons and array access}
+
+\paragraph{Evaluation.}
+The unit of analysis is one evaluation of a finite, typed program.
+For an input matrix $A$ and an argument $x$, let
+$\mathsf{run}_A(p,x)=(y,c)$ denote its result and its
+charge $c\in\mathbb N$. In a composition, if the two evaluations
+give $(y,c_1)$ on $x$ and $(z,c_2)$ on $y$, the result is
+$(z,c_1+c_2+1)$. A branch pays for the test, the selected arm and
+one unit of control. Thus the charge follows the choices made on
+the particular input.
+
+In the scalar language \code{Code}, field arithmetic, zero tests,
+index comparisons, successor, truncated subtraction, integer quotient
+and remainder each cost one. Addition and multiplication capped at a
+supplied index each cost two. A guarded array read with a default
+costs two, and a guarded input entry costs three. These charges are
+in addition to computing the arguments. Arrays and list tails can be
+passed by reference. For instance, once the length $h$ is known,
+tabulating a vector with cell costs $c_i$ costs
+$2+\sum_{i\in[h]}(c_i+3)$, including the writes.
+A bounded fold pays for its bound, initial value and visited bodies,
+plus one unit at entry, two per iteration and one final test.
+A stopping loop pays three per continuing step and two on early
+exit, or one for the exhausted guard. The scalar language charges for
+copying or initializing local arrays and for each guarded edit.
+
+The language also has fixed procedures for rectangular products,
+the two initial sweeps, one subsequent phase, and rebinding the input.
+Their definitions specify both the computation and its internal
+charges. Some charges bound a fixed sequence of scalar operations by
+a constant. The interface provides no way to attach an arbitrary
+cost to a user-supplied function. We analyze these evaluation rules
+directly. In particular, the proof does not assume a compiler that
+translates every procedure into the scalar fragment of \code{Code}.
+
+The search stores numerical edits in direct-address
+scratch space. It pays for each access, including the checks that
+distinguish old data from current writes. We charge for the cells
+touched, with no allocation or clearing pass over the full address
+range. Section~\ref{sec:phasecost} describes the representation and
+Section~\ref{sec:lean} gives sufficient capacities for reusing two
+arrays of arbitrary initial contents.
+
+\subsection{The two input treatments}\label{sec:width}
+
+The common program takes $m$ ordered pairs, or $N=2m$ columns.
+For Theorem~\ref{thm:main} it operates directly on the given matrix,
+so $m=n$. For Theorem~\ref{thm:finite} it receives representatives
+of identical pairs. In both cases $r\le N\le M$.
+
+\paragraph{Width in the search bound.}
+Consider any nonnegative integer $h$ satisfying
+\begin{equation}\label{eq:fit}
+                       32m\le 2^{(6+2h)r}.
+\end{equation}
+The parameter $h$ appears only in the analysis. The program neither
+computes it nor allocates space for the power in \eqref{eq:fit}.
+The search uses
+$O(Nr(1+h))$ operations with a constant independent of $h$, as
+shown in Section~\ref{sec:phasecost}. For every $m\ge1$ we can take
+\[
+   h=\left\lfloor\frac{\log_2 m}{r}\right\rfloor.
+\]
+Indeed $\log_2(32m)<5+(h+1)r\le(6+2h)r$ because $r\ge1$.
+If $m\le 2^{br}$ for a given $b\in\mathbb N$, then $h=b$ is also
+valid. These choices only change the bound on the same execution.
+
+\paragraph{Representatives over a fixed finite field.}
+Let $s=|F|$ and fix a list of the $s$ field elements. Initially give
+every pair the name zero. For each row, each of the two column labels
+and each listed element, test equality of that entry to the element
+by subtraction and a zero test. A test refines the current classes
+as follows. Initialize two arrays of length $n$, one per Boolean
+outcome. For each outcome scan $j\in[n]$ in order, writing $j$ at its
+old name in that array if the outcome agrees. In a final pass
+replace each name by the contents of its slot in the appropriate array.
+Each occupied slot now names its last writer. Different occupied
+slots have different writers, so two new names agree exactly when
+the old names and the test outcomes agree.
+
+It follows by induction that the final classes are the identical
+\emph{ordered} pairs of columns. Mark the fixed points of the name
+array, one per class. Enumerate them in input order to form the
+reduced input and record the inverse position at each marked index,
+with sentinel $n$ elsewhere. Let $m$ be the number retained and
+$N=2m$. The span of all columns is unchanged. An independent
+selection contains at most one copy per class, and replacement by
+representatives preserves independence and size. Conversely, any
+reduced solution lifts by using just the marked indices. Since each
+pair is a word of length $2r$ over $F$,
+\begin{equation}\label{eq:size}
+ r\le N\le 2n,\qquad m\le s^{2r},\qquad
+ \lfloor(\log_2 m)/r\rfloor\le \lfloor 2\log_2 s\rfloor.
+\end{equation}
+In particular, \eqref{eq:fit} holds with $h=s$, since
+$32m\le 2^{5+2sr}\le 2^{(6+2s)r}$. This is the choice used by
+the formal proof for the finite-field program.
+
+Here is the accounting for this reduction. For a fixed row, there
+are $2s$ refinements, each using a constant number of passes over
+$[n]$. Including the final compaction, the directory costs at most
+$32+106n+r(9+2s(23+150n))$ by \code{Split.directory\_spec}.
+Copying the two columns of each representative costs $3+m(6+35r)$
+in total. To lift the answer, tabulate the $n$ bits by reading the
+inverse positions and using false for an out-of-range position.
+This costs $3+22n$. The outer control costs 26, including four for
+rebinding the input. Adding these bounds with $1\le m\le n$ and
+$r\ge1$ gives at most $(128+175s)(2n)r$ outside the reduced program
+(\code{Split.overhead}).
+
+\paragraph{A repeated pair.}
+For the input $((e_0,e_1),(0,0),(e_0,e_1))$ over $\mathbb F_2$,
+the uncompressed program takes the first pair. The directory keeps
+the last copy and the zero pair. Lifting the reduced answer selects
+the third pair. Both outputs have one marked position, which is
+optimal since $r=2$. The \filelink{tests/Regressions.lean}{regression tests}
+check both masks. A \filelink{examples/Paper.lean\#L54}{65-pair example}
+also tests the original labels over $\mathbb Q$ and $\mathbb F_2$.
+
+In the description of the common program, $A$ denotes its $r\times N$
+input. An \emph{input pair} belongs to this matrix. An \emph{auxiliary
+pair} is created during the search.
+
+\subsection{One multiplication scheme for all dimensions}
+
+Fix $\delta=\varepsilon/2$. The exponent needed here is
+$\omega_F(1,\tfrac12,1)=2$. For the rectangular argument in
+characteristic zero see Uzna\'nski~\cite{Uz}, and for the all-fields
+bound see Amanov, van den Berg and Zuiddam~\cite[Theorem 1.2 and
+Corollary 4.17]{AVZ}. We give the reduction to a fixed set of coefficient
+tables because the large outer dimension in an update can greatly
+exceed $r$.
+
+\begin{lemma}\label{lem:rect}
+One fixed bilinear scheme suffices to multiply an $a\times b$ matrix
+by a $b\times c$ matrix for all $a,b\ge1$, $c\ge0$ and $b^2\le R$
+at cost
+\begin{equation}\label{eq:rect}
+ O_{F,\delta}\bigl(R^\delta[ac+(a+c)b^2]\bigr).
+\end{equation}
+\end{lemma}
+\begin{proof}
+At weights $(2,2,1)$, in outer, outer, inner order, the benchmark in
+the integer tensor witness theorem~\cite{OAI} is $4<2(2+\delta)$.
+It supplies some $q\ge2$ and an integer decomposition of rank at most
+$d<(q^2)^{2+\delta}$ with dimensions at least $q^2,q^2,q$.
+Restrict to those dimensions and map the coefficients by
+$\mathbb Z\to F$. The three tables satisfy the coefficient identity
+\[
+ \sum_{\alpha=1}^d L_{\alpha,ih}R_{\alpha,h'j}B_{\alpha,i'j'}
+      =[i=i'][h=h'][j=j']
+\]
+for $i,i',j,j'\in[q^2]$ and $h,h'\in[q]$. Thus on two block grids
+$X,Y$ of shapes $q^2\times q$ and $q\times q^2$ we form
+\[
+ P_\alpha=
+ \left(\sum_{i,h}L_{\alpha,ih}X_{ih}\right)
+ \left(\sum_{h',j}R_{\alpha,h'j}Y_{h'j}\right),
+ \qquad (XY)_{i'j'}=\sum_\alpha B_{\alpha,i'j'}P_\alpha .
+\]
+Expansion preserves the order of the two factors. The identity
+therefore holds for matrix blocks in every characteristic.
+
+At outer size $u=(q^2)^j$ and inner size $q^j$, store every child
+product once. All linear combinations, indexing and copies use
+$O_{q,d}(u^2)$ operations per node, since the grid shape is fixed.
+Hence $T(u)\le dT(u/q^2)+O_{q,d}(u^2)$ with $T(1)=O(1)$.
+Dividing by $u^{2+\delta}$ makes the recursive coefficient strictly
+less than one, so $T(u)=O_{F,\delta}(u^{2+\delta})$.
+For a square output of side $p\ge1$, pad to the least such $u\ge p$.
+Then $u\le q^2p$ and the inner capacity is at least
+$\lceil\sqrt p\rceil$.
+
+For $c>0$ put $U=\max(a,c)$. If $b^2\le U$, tile the outer
+dimensions at side $p=b^2$, padding boundary tiles. The total area
+before rounding to powers is
+\[
+ \lceil a/p\rceil\lceil c/p\rceil p^2
+ \le (a+p)(c+p)\le 2[ac+(a+c)b^2].
+\]
+If $U<b^2$, use $p=U$ and split the inner dimension into
+$\lceil b/\lceil\sqrt U\rceil\rceil\le2b/\sqrt U$ parts.
+Their total output area is at most $2bU^{3/2}\le2b^2(a+c)$.
+In either case $p\le R$, so each tile costs
+$O_{F,\delta}(R^\delta p^2)$. The square root can be found by
+successive square tests in $O(U)$ work in the second case.
+Summing the partial products, cropping and writing the result fit
+the area bound. The input and output copies cost
+$O(ab+bc+ac+a+b)$, covered by \eqref{eq:rect} even when $c=0$
+and we return $a$ empty rows. The only dimension entering the
+slack factor is $R$.
+\end{proof}
+
+\paragraph{Choosing the tables over any field.}
+The integer witness gives a terminating search for the constants
+even when $F$ is infinite. Fix a rational $\eta=u/v$ with
+$0<\eta<\delta$ and $u,v$ positive integers. At stage $j=2,3,\ldots$,
+try all $2\le q\le j$ and all $d\ge1$ satisfying
+$d^v<q^{4v+2u}$. For each such shape, enumerate triples of integer
+coefficient tables with entries in $[-j,j]$. Check the displayed
+identity over $\mathbb Z$. Each stage is finite. By the integer
+witness theorem with slack $\eta$, after restriction to the desired
+shape a valid triple occurs at a finite stage. Map its entries
+to $F$. Addition and multiplication commute with this map, so the
+identity survives, even in positive characteristic. All choices
+precede $r,n,A$. This search specifies constants in principle and
+is external to the evaluation of the program.
+
+\subsection{Restoring a dictionary}
+
+\begin{lemma}\label{lem:restore}
+Given a valid exchange of $a$ old basis positions for $a$ new input
+columns, the algorithm restores the ordinary dictionary at cost
+\[
+ O_{F,\delta}\bigl((1+a/\sqrt r)Nr^{1+\delta}\bigr).
+\]
+\end{lemma}
+\begin{proof}
+Store $D=B^{-1}A$ for \emph{all} input columns. A row is indexed by
+a selected pair and an endpoint bit, or by a surviving singleton.
+Each active row stores $m$ pairs of field elements. Scan the masks to
+list the outgoing rows and incoming columns. Build inverse position
+arrays for the row and column labels once for this exchange.
+
+Visit the outgoing positions in order. On row $i$ choose the first
+incoming column $j$ with $p=D_{ij}\ne0$. With $e_i$ the unit column,
+apply the rank-one change
+\[
+ D\gets D+uv^\top,\qquad
+ u=p^{-1}(e_i-D[:,j]),\qquad v^\top=D[i,:].
+\]
+Indeed $I+ue_i^\top$ sends the incoming column to $e_i$ and fixes
+all $e_h$ for $h\ne i$. It is the inverse of the matrix obtained
+from the identity by replacing column $i$ by $D[:,j]$. This proves
+the dictionary invariant and explains why a previously inserted
+column cannot be reused. Initially the exchange minor is nonsingular
+by \eqref{eq:basicpf}. After a pivot the remaining minor is its
+Schur complement at $p$, hence nonsingular. Induction ensures that
+the required pivot always exists. Record the new owner of each
+visited position.
+
+Process panels of at most $b=\lfloor\sqrt r\rfloor+1$ pivots.
+With $h$ pending updates, a probe reads the stored entry plus the
+dot product of the $h$ corresponding factor entries. This costs at
+most $32(h+1)$ by \code{UnitRestore.probe\_spec}. Capture the pivot
+row and column from this same state before appending the new factors.
+For a panel of $w$ pivots the incoming-column scans, factor arrays
+and list appends cost in total
+\[
+ O\left((a+r+N)\sum_{h=0}^{w-1}(h+1)\right)=O(Nr),
+\]
+since $a\le r\le N$ and $w^2\le4r$. To apply all pending updates
+at once, multiply the $r\times w$ and $w\times N$ factor matrices
+and add the result to the stored table. With $R=4r$ the bracket
+in \eqref{eq:rect} is $rN+(r+N)w^2\le9rN$, giving
+$O_{F,\delta}(Nr^{1+\delta})$ per panel, including a partial panel.
+
+There are $\lceil a/b\rceil$ panels. Evaluate the owner log once
+per old row, at cost $O(r(1+a))$ in total. Locating the new rows
+among the $r$ old positions and repacking their entries costs
+$O(r^2+Nr)=O(Nr)$. This overhead also covers $a=0$.
+\end{proof}
+
+\subsection{Schedule of the algorithm}\label{sec:schedule}
+
+At a phase boundary the dictionary has four arrays. Two are the
+membership masks of $J$ and $S$. The third holds two rows of
+$D$ for each selected pair, the fourth one row for each active
+singleton. Missing rows have empty arrays. Each stored row contains
+two field elements per input pair in pair order. Thus a phase
+can reconstruct its input without access to the previous search.
+Ties are broken by the fixed list orders. In particular, the roots
+and the pairs each start in their index order.
+
+The first layer handled by the long loop is
+\begin{equation}\label{eq:cutoff}
+ k_*=\max\left\{2,\left\lfloor\frac{\lfloor\sqrt{r-1}\rfloor+1}{2}\right\rfloor\right\}.
+\end{equation}
+Among integers $k\ge2$, precisely those with $k<k_*$ satisfy $(2k+1)^2<r$. A length with $(2k+1)^2=r$
+is handled by the long loop. Capped square tests find
+the unique $i$ with $i^2<r\le(i+1)^2$ in $O(r)$ cost.
+The bounded search $\mathcal S(\theta)$ of Section~\ref{sec:hi}
+either finds a shortest augmentation of length at most $2\theta-1$
+(a hit), or certifies that none exists in that range (a miss).
+
+\begin{procedure}{Algorithm 1\quad Maximum independent parity set over any field}
+\item Given $m$ pairs in a rank-$r$ matrix $A$, set $J=\varnothing$,
+$S=[r]$ and $D=A$. At every phase boundary $J$ is the current
+selection, $S$ the surviving singletons and $D$ the dictionary.
+\item Run the length-one and length-three sweeps in order
+(Section~\ref{sec:early}). If $|S|<2$ or $r-|S|<4$, go to step 5.
+\item For $k=2,\ldots,k_*-1$, call $\mathcal S(k+1)$.
+On a miss continue. On a hit run Algorithm~2 on that search state,
+then restore the dictionary of the returned endpoint by
+Lemma~\ref{lem:restore}.
+\item Repeat at most $\lfloor r/2\rfloor+1$ times.
+Call $\mathcal S(\lfloor r/2\rfloor)$. On a miss break.
+On a hit apply the single augmentation from the two paths,
+drop the two root singletons and restore the dictionary.
+\item Return the Boolean membership array of $J$, of length $m$.
+\end{procedure}
+
+\begin{procedure}{Algorithm 2\quad Block length $\ell=2k+1$ after a hit}
+\item Keep the contact matrix and cut history. Remove zero-weight
+cuts and eliminate auxiliary pairs split by no remaining cut.
+Keep tight entries at each node
+(Sections~\ref{sec:hi}--\ref{sec:expose}).
+\item From children to parents, compute the bases of exposure
+vectors and their witnesses for each positive cut (a shell).
+Build the root table from maximal shells and direct pairs
+(Section~\ref{sec:shell}).
+\item Start with the empty principal minor. Visit each central
+record once. Seek two positions at each lower level, ending at
+distinct live singletons. Retain color merges on failure. On
+success append the returned records and sources, update the
+rectangles and refresh the cursors (Section~\ref{sec:root}).
+\item Keep the chosen direct pairs and decode only the last
+record of each used shell. For their combined pair support $P$
+and spent singletons $\Sigma$, return
+$(J\triangle P,S\setminus\Sigma)$.
+\end{procedure}
+
+\noindent
+The invariant at the start of iteration $k$ in step 3 is
+$\mathrm{Ready}_k(J)$. If step 3 hits, the length is exactly $2k+1$.
+The output of Algorithm~2 is tight from $J$ and satisfies
+$\mathrm{Ready}_{k+1}$, as proved in Section~\ref{sec:total}.
+Only the final endpoint is used to restore the dictionary.
+The algorithm needs neither $\nu$ nor an estimate of the number
+of successes. For Theorem~\ref{thm:main}, call Algorithm~1 with
+$m=n$. The following program gives Theorem~\ref{thm:finite}.
+
+\begin{procedure}{Algorithm 3\quad Reduction over a fixed finite field}
+\item Given $n$ pairs and a fixed enumeration of $F$, refine the
+classes as in Section~\ref{sec:width}. Form the array of the $m$
+representative indices and its inverse $d$, with sentinel $n$.
+\item Copy both columns of each representative, in index order.
+Run Algorithm~1 on this $r\times 2m$ matrix to obtain a mask $z$.
+\item For $j\in[n]$, set the output bit to $z[d[j]]$ if $d[j]<m$
+and to false otherwise. Return the resulting array of length $n$.
+\end{procedure}
+
+\begin{example}[Two gains at length five]\label{ex:path}
+Use the edge representation from the introduction over any $F$.
+Take two disjoint paths on six vertices each, together with seven
+isolated edges on fourteen further vertices. Thus $r=26$ and $m=17$.
+On each path put edges $12,34$ before edges $01,23,45$, with labels
+local to that path. Greedy insertion chooses the two early edges on
+each path and all seven isolated edges. Only four singletons remain.
+Each path has a unique perfect matching, and it changes all five
+edge decisions. A gain must perfect at least one path, so length
+three fails. Since $5^2<26$, the short phase in Figure~\ref{fig:five} follows.
+\end{example}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.06cm,y=.92cm,thick]
+ \foreach \y/\lab in {0/{J},-1/{U}}{
+    \node[left] at (-.5,\y) {$\lab$};
+    \foreach \offset in {0,6.25}{
+      \begin{scope}[shift={(\offset,\y)}]
+       \draw[gray,densely dashed,thin] (0,0)--(5,0);
+       \ifnum\y=0
+         \foreach \i in {1,3}{\draw[ink,line width=1.9pt] (\i,0)--++(1,0);}
+       \else
+         \foreach \i in {0,2,4}{\draw[sea,line width=1.9pt] (\i,0)--++(1,0);}
+       \fi
+       \foreach \i in {0,...,5}{
+         \draw[fill=white,ink] (\i,0) circle (2.3pt);
+         \ifnum\y=0 \node[above=2pt,font=\scriptsize] at (\i,0) {$\i$};\fi
+       }
+      \end{scope}
+    }
+ }
+\end{tikzpicture}
+\caption{Solid edges are selected. The seven isolated edges are omitted.
+The completed basis at $J$ is a permutation of the identity. Each
+path contributes a permutation minor of order six. Their union is a
+block diagonal minor of order twelve, so either first choice permits
+the second. The phase changes ten pair labels, consumes four
+singletons and raises the cardinality from 11 to 13. The
+\filelink{examples/Paper.lean\#L83}{Lean example} checks the final
+mask and counts one restoration.}
+\label{fig:five}
+\end{figure}
+
+\section{The first two lengths}\label{sec:early}
+
+The first phase builds a maximal selection. In a single pass over
+its selected pairs, the second phase makes exchanges of one pair
+for two until no such exchange is possible. Consider the ordered list
+\[
+       (e_0,e_1),\qquad(e_0,e_2),\qquad(e_1,e_3)
+\]
+of pairs of standard unit vectors. Greedy insertion takes the first pair and blocks
+both others. Replacing it by the other two gives a gain of length
+three. Their first columns recover the two directions lost in the
+removal, while their second columns are independent modulo the old
+span. We show how to expose this separation by a change of columns
+within each incoming pair and maintain it through a sequence of gains.
+
+\subsection{Greedy insertion with delayed changes of basis}
+
+Start with the singleton basis and maintain the full table $D$ of all
+$N$ input columns in current basis coordinates, initially $D=A$.
+In particular, restricting to the nonbasic columns gives $C$.
+Examine the $m$ pairs in index order. Copy the two columns of the
+current pair in $D$ to an $r\times 2$ matrix $P$. Among the live
+singleton rows $S$, find the first nonzero row of $P$, then the first
+row independent of it. This succeeds exactly when $P[S,:]$ has rank
+two. Indeed, the coordinates on $S$ represent the quotient by the
+span of the selected columns. If either search fails, skip the pair.
+This dependence persists under further quotients.
+On success let $X=(x,y)$ be the two rows, let $E_X=(e_x,e_y)$,
+and replace the two singleton slots by the new pair. Record the pair
+index and both slots, remove $x,y$ from $S$, and update
+\[
+      D\ \gets\ D+(E_X-P)P[X,:]^{-1}D[X,:].
+\]
+The transformation sends $P$ to $E_X$ and fixes the coordinate
+vectors outside $X$. Thus in the new table each member of the new
+basis has its prescribed unit column. This proves the table invariant
+and, by persistence of rejection, exhausts length one.
+
+Set $b_1=1+\lfloor\sqrt{r-1}\rfloor=\lceil\sqrt r\rceil$.
+Represent $D$ by a dense array plus fewer than $b_1$ pending outer
+products. Before appending either term of the update, save both old
+rows $D[X,:]$ and form both columns of the left factor. A full queue
+is multiplied into the dense array immediately, even when the two terms
+straddle a batch boundary. An entry with $p$ pending terms costs $4+8p$
+in the scalar read rule. With $h$ insertions, column snapshots and
+successful row snapshots read $2mr+2hN$ entries. The number of products,
+including the final padded flush even for an empty queue, is
+$\lfloor 2h/b_1\rfloor+1$. Since $2h\le r\le N$, the scans, snapshots,
+and factor construction cost $O(Nr b_1)$. Each product has outer
+dimensions $r,N$ and inner dimension $b_1$, so $b_1^2\le 4r$ and
+Lemma~\ref{lem:rect} gives cost $O_{F,\delta}(Nr^{1+\delta})$
+including padding and addition. Searching the records once per pair
+to recover row labels and copying the output rows cost $O(mh+Nr)$.
+Thus the first phase returns a full dictionary within $O_{F,\delta}(Nr^{3/2+\delta})$.
+
+\subsection{Two coupled minors at length three}
+
+Freeze the resulting sets $J_0,S_0$ and the dictionary $C$. Write $Y$ for
+the unselected pair indices. For $j\in Y$, let $u,v$ be its columns in
+$C$. If $u[S_0]=0$, put $(l_j,h_j)=(u,v)$. Otherwise take the first
+$x\in S_0$ with $u_x\ne0$ and put
+\[
+            (l_j,h_j)=\bigl(v-(v_x/u_x)u,\ u\bigr).
+\]
+In both cases $l_j[S_0]=0$. Indeed, blocking length one implies
+$u_xv_y-u_yv_x=0$ for every $x,y\in S_0$. Subtracting a multiple
+of one column from its mate and ordering the two columns preserves
+every exchange determinant on whole pairs up to sign. Form the two panels
+\[
+   U_{j,a}=-(l_j)_a \quad(a\in V(J_0)),\qquad
+   H_{x,j}=(h_j)_x \quad(x\in S_0).
+\]
+The sign in $U$ follows the orientation used by the implementation.
+In the example above $U=-I_2$ and $H=I_2$.
+
+For a proposed cumulative exchange choose $I\subseteq J_0$,
+$L\subseteq Y$ and $X\subseteq S_0$ with
+$|I|=t$, $|L|=|X|=2t$. The proposed basis consists of
+\[
+       V\bigl((J_0\setminus I)\cup L\bigr)\ \sqcup\ (S_0\setminus X).
+\]
+The exchange matrix in the frozen dictionary has $4t$ rows and
+columns. With the $l$ columns first, it has block form
+\[
+ \begin{pmatrix}
+    -U[L,V(I)]^{\mathsf T} & *\\
+    0                       & H[X,L]
+ \end{pmatrix}.
+\]
+Both diagonal blocks are square. By the basis criterion in
+Section~\ref{sec:metric}, the proposed basis is valid exactly when
+both diagonal determinants are nonzero. Its selection then has $t$
+more pairs and distance $3t$ from $J_0$, so it is tight from $J_0$
+at length three.
+
+Start with $I,L,X$ empty. Maintain the Schur complements of the
+two selected minors in the original panels, initially the panels
+themselves.
+For a panel $M$ with a nonsingular pivot on two rows $R$ and two
+columns $Q$, use the full-size update
+\begin{equation}\label{eq:panelpivot}
+ M \ \gets\ M-M[:,Q]M[R,Q]^{-1}M[R,:].
+\end{equation}
+It zeros the used rows and columns. On the others it gives the Schur
+complement. Henceforth $U,H$ denote the current panels.
+
+\paragraph{Sweep.}
+Visit each $i\in J_0$ once, in order. With $Q=V(\{i\})$, seek distinct
+$j,k\in Y$ and distinct live $x,y\in S_0$ satisfying
+\begin{equation}\label{eq:earlytest}
+ \det U[\{j,k\},Q]\ne0,\qquad
+ \det H[\{x,y\},\{j,k\}]\ne0.
+\end{equation}
+On failure proceed to the next $i$. On success record
+$(i,j,k,x,y)$, adding $i$ to $I$, $j,k$ to $L$ and $x,y$ to $X$.
+Apply \eqref{eq:panelpivot} to both indicated pivots and clear the
+two singleton bits. Used labels have zero rows or columns and cannot
+pass a later test.
+
+For each panel the determinant of the enlarged minor is, up to sign,
+the product of the previous determinant and the corresponding
+determinant in \eqref{eq:earlytest}. Thus success gives a valid
+basis and a gain of length three. Successive Schur complements agree
+with eliminating the whole cumulative minor, so the invariant holds
+inductively. Conversely, Lemma~\ref{lem:residual} forces any
+length-three gain from the current selection to remove an unused
+member of $J_0$ and add two unused members of $Y$.
+Lemma~\ref{lem:tightspan} supplies two live singleton rows.
+The enlarged basis passes both determinant tests. It remains to
+find such tests efficiently and justify visiting each $i$ only once.
+
+\subsection{How to compare two columns}
+
+A row $j$ of $U$ is active when $H[:,j]\ne0$. Skip a request if
+either queried column of $U$ vanishes on the active rows, since only
+active rows can pass the lower test. Give each row its own
+color initially. For active rows, equal colors certify proportional
+columns of $H$. Different colors need not certify independence.
+For a fixed $Q$, we need two active rows of different colors with
+independent restrictions to $Q$. For each proposed pair, test the
+second determinant of \eqref{eq:earlytest} on live singleton rows.
+At that level every live row has a distinct color. We can therefore
+use the same selection rule on both panels. If the lower test fails,
+the two nonzero columns of $H$ are proportional. Merge the two
+upper row colors and retry. Store all these merges even when the
+upper test eventually fails.
+
+\begin{lemma}[Ordered selection]\label{lem:cursor}
+Consider a panel on an ordered active row set. Write $w_i$ for row $i$
+on the two queried columns and $[i,j]=\det(w_i,w_j)$, with the vectors
+stacked as rows. The following rule finds a pair $e,f$ with $[e,f]\ne0$
+and distinct colors whenever one exists.
+\begin{enumerate}
+\item Take the first $\alpha$ with $w_\alpha\ne0$. Find the first
+$\gamma$ with $[\alpha,\gamma]\ne0$, and the first $\beta$ with
+$w_\beta\ne0$ of color different from $\alpha$. Fail if any is missing.
+\item If $[\alpha,\beta]\ne0$, return $(\alpha,\beta)$. Otherwise
+return $(\alpha,\gamma)$ if the colors of $\alpha,\gamma$ differ,
+and $(\beta,\gamma)$ if they agree.
+\end{enumerate}
+Suppose a successful update uses these rows in \eqref{eq:panelpivot}
+and the new active set is a subset of the old one omitting both pivot
+colors. Every column's zero prefix on the old active order remains zero
+on the surviving rows of that prefix.
+\end{lemma}
+
+\begin{proof}
+Missing a required row means that all rows vanish, the rank is at most
+one, or all nonzero rows have one color. In the last branch $w_\beta$
+is a nonzero multiple of $w_\alpha$, which proves the choice rule.
+For a surviving row $i$ the multipliers of pivot rows $e,f$ are
+$[i,f]/[e,f]$ and $[e,i]/[e,f]$. Each is zero if $i$ precedes its
+corresponding pivot. For $(\alpha,\beta)$ this follows from the two
+first-nonzero tests, since $i$ has a different color from $\alpha$.
+For $(\alpha,\gamma)$ it follows from the definitions of $\alpha,\gamma$.
+For $(\beta,\gamma)$ the color of $\gamma$ is that of $\alpha$.
+If $i$ precedes $\beta$, its different color forces $w_i=0$.
+If $i$ precedes $\gamma$, then $[\alpha,i]=0$, so $[\beta,i]=0$
+because $w_\beta$ is proportional to $w_\alpha$. Thus a surviving row
+uses only rows at or before its position, proving prefix preservation.
+\end{proof}
+
+Because a valid answer cannot use two rows of the same color, the
+rule can fail only when the coupled test has no answer. Each failed
+lower test reduces the number of colors. This proves termination and
+correctness for the current panels.
+
+Copy the two queried columns just once. During retries keep
+$\alpha,\gamma$ fixed and resume the search for $\beta$ \emph{at}
+the previous hit. All earlier misses persist because colors only
+merge. The hit itself may remain valid, for instance if
+$(\alpha,\gamma)$ failed and $\beta$ belongs to a third class.
+Each failed proposal merges one class with the current class of
+$\alpha$. Thus only one class grows during a query. Mark the original
+color names of the two proposed rows and give all marked names a
+common representative, using the first proposed row's current color
+read before marking. One pass at the end writes the new colors.
+This takes linear work in the number of rows plus constant work per
+retry, excluding the lower tests.
+
+\paragraph{Why failure persists.}
+The update of $H$ is a common linear map on its columns. It preserves
+zeros and proportionality and kills both pivot columns and their entire
+proportionality classes. Thus the hypothesis on surviving rows in Lemma~\ref{lem:cursor}
+holds in $U$, and it holds in $H$ by deletion of the two singletons.
+For a rejected $i$, consider $U[:,Q]$ on active rows. Either it has
+rank at most one or its nonzero rows lie in a single proportionality
+class of $H$. Indeed, in rank two an independent pair must have
+proportional $H$ columns, and every other nonzero row is independent of
+at least one of the pair. Rank at most one persists since the pivot
+rows are active and the active set shrinks. In the other case, if a
+later pivot misses the class, both pivot rows vanish on $Q$. Thus
+the two queried columns are unchanged, and all surviving nonzero
+rows still have proportional $H$ columns. If the pivot meets the
+class, it meets it in only one row, since its $H$ columns are
+independent. The class disappears and each surviving row, formerly
+zero on $Q$, receives a multiple of that one row. The resulting
+rank on $Q$ restricted to the surviving rows is at most one. Hence a rejected $i$ never becomes
+feasible. An accepted $i$ has zero columns after its pivot. The
+converse in the sweep argument now excludes any remaining gain of
+length three.
+
+\subsection{Charging the sweep}
+
+Use the original indices for singletons and incoming pairs and,
+with zero-based indices, $2i+a$ for endpoint $a\in\{0,1\}$ of old
+pair $i$. A scan of the masks gives the ordered lists without sorting.
+For the initial panels scan $S_0$ once per pair for the ratio,
+then fill all entries, at total cost $O(Nr)$. Each column stores a cursor
+at its first nonzero active row, or at the end. After each success refresh
+$H$ first and then $U$, retesting the stopping rows. By
+Lemma~\ref{lem:cursor} every skipped position is charged once, with
+one additional test per column per refresh. There are $O(r)$ upper
+comparisons. Each lower comparison succeeds or reduces the number of
+colors on $Y$, so there are $O(r+m)$ lower comparisons. Their lengths
+are bounded by $m$ at the upper level and $r$ at the lower level.
+Including cursor maintenance, all retries and the gathering of two
+pivot rows and columns per success, this gives $O(Nr)$ scalar accesses
+before charging for pending terms.
+
+For each panel gather $M[:,Q]$ and $M[R,:]$ before changing any
+entries. Store $M[:,Q]M[R,Q]^{-1}$ and $M[R,:]$ as two columns
+and two rows of pending factors. Subtract their product when reading
+the affected entries. Each panel collects the two outer
+products of a success together. Full batches have $1,2,3,\ldots$
+successes. Subtract the product of a full batch from the stored panel
+and empty its buffer. After $t$ successes, with $f$ completed batches
+and $p$ outstanding successes,
+\begin{equation}\label{eq:triangular}
+      t=f(f+1)/2+p,\qquad 0\le p\le f.
+\end{equation}
+A buffered scalar read costs $21+24(2p)$, hence $O(1+\sqrt t)$.
+Rebuilding the inverse index arrays for both panels costs $O(N+r)$ per
+success, also within $O(Nr)$ in total. For a panel of size $a\times c$
+we have $2t\le\min(a,c,r)$, since every success consumes two new rows
+and columns. A completed batch $u$ has inner dimension $2u$ with
+$(2u)^2\le8t\le4\min(a,c,r)$. Lemma~\ref{lem:rect} with
+$R=4r$ gives $O_{F,\delta}(ac\,r^\delta)$ per full batch, including
+data movement. There are at most $\sqrt{2t}$ such batches and the
+two panels have total area $|Y|(2|J_0|+|S_0|)\le mr$. The last
+incomplete batch is already accounted for in the reads. Its factors
+can be discarded, since the output uses only the recorded indices.
+The sweep therefore costs $O_{F,\delta}(Nr^{1+\delta}\sqrt{1+t})$,
+including the case $t=0$.
+
+Finally apply the records to the masks and update the ordinary
+dictionary from the phase entrance in one call to
+Lemma~\ref{lem:restore}, exchanging $4t$ rows in
+$O_{F,\delta}((1+4t/\sqrt r)Nr^{1+\delta})$ work.
+
+\begin{proposition}\label{prop:prefix}
+The first two phases cost $O_{F,\delta}(Nr^{3/2+\delta})$ and return
+a completed basis with no augmentation of length below five. For every
+independent $T$, the resulting selection $J$ satisfies
+\[
+                 2|T|+|J\cap T|\le3|J|.
+\]
+\end{proposition}
+\begin{proof}
+The cost bound follows by summation using $2t\le r$. The first
+phase establishes $\mathrm{Ready}_1$. Each length-three gain preserves
+this by Lemma~\ref{lem:residual}, and the second sweep excludes
+length three. Since lengths are odd, $\mathrm{Ready}_2$ follows. When
+$|T|>|J|$, \eqref{eq:compare} gives
+$5(|T|-|J|)\le |J\triangle T|=|T|+|J|-2|J\cap T|$.
+Rearranging gives the claim. For $|T|\le |J|$ it is immediate.
+\end{proof}
+
+The scalar routines are \code{UnitOne.run} and \code{UnitSecond.run}.
+The latter calls \code{HI.Carry.opening}. Its formal bound
+\code{opening\_le} uses the common budget for the long searches,
+which includes a logarithmic factor. The estimate here counts the
+two panels directly.
+
+\section{What a synchronized search certifies}\label{sec:hi}
+
+The search of Hamada and Iwata (HI)~\cite{HI} maintains a changing
+dictionary. We stop it either at the first eligible contact between
+different trees or at a prescribed horizon. The two outcomes provide more than a
+shortest augmentation or a lower bound on its length. The table at
+stopping time and its history of blossoms constrain \emph{every
+nonzero matching term} in each minor of the prescribed size and
+distance. We will use this property even for a minor whose terms cancel.
+
+\paragraph{Which matrix changes during a phase?}
+Keep the ordinary dictionary $D$ of the initial selection $J$
+until the phase ends. The search edits a working copy of its
+nonbasic part. At a short hit we extract a fixed alternating matrix
+$\widehat K$ from this copy. Sections~\ref{sec:expose} and~\ref{sec:shell}
+use $\widehat K$ to build a second fixed matrix $M$ whose indices
+represent local choices. In Section~\ref{sec:root} the principal
+index set chosen in $M$ grows, and we update its Schur complement.
+The set of input pairs decoded from these indices can change even
+inside a previously used block. We restore $D$ just once, from the
+last decoded set. Section~\ref{sec:phasecost} bounds the cost of
+the search and extraction.
+
+\subsection{Search with a finite horizon}
+
+Write $C^*$ for the working rectangular table, initially $C$. Its
+graph has an undirected edge, called a \emph{contact}, for each
+nonzero row--column entry. Mate relations are separate. Input pairs
+have both ends on the same side of the table. Each new auxiliary pair
+has one end on each side.
+
+Each singleton $s$ starts a tree with path $P(s)=(s)$. A label at $x$
+consists of a simple path $P(x)$ from its root to $x$. After the root,
+the path lists whole pairs consecutively, entering each by a contact
+from the preceding position. Its level $a(x)$ counts only input pairs.
+Upon discovering a pair we name the first endpoint entered its
+\emph{upper} vertex and the mate its \emph{lower} vertex. For an
+auxiliary pair these are the \emph{bud} $b$ and \emph{tip} $t$.
+Write $\rho$ for the predecessor of the upper vertex, using the same
+notation at its mate. The predecessor edges and mate edges form the
+search forest. A block is a maximal current blossom, an unmerged
+discovered pair or a singleton.
+
+Order the labels by increasing level and then by insertion within the
+level, subject to the tip rule below. Denote this order by $\preceq$.
+The scan list $V_i$ retains this order at level $i$ and omits tips
+and retired vertices, which keep their labels.
+
+\paragraph{Bounded search $\mathcal S(\theta)$.}
+Fix the input order, putting basic endpoints first, and an order of
+the roots. Start with these roots in $V_0$. For $i=0,\dots,\theta-1$
+perform the following two scans in order.
+\begin{enumerate}
+\item \textsc{Grow}. For each $c\in V_i$, inspect the original
+endpoints $g$ on the opposite side in order. At a nonzero contact
+with an undiscovered pair $\{g,\bar g\}$, set $\rho(g)=c$ and give
+$\bar g$ path $P(c)g\bar g$ and level $i+1$. Append it to $V_{i+1}$.
+If $c$ also touches $\bar g$, perform the immediate insertion described
+below.
+\item \textsc{Join}. In increasing order of $h=i+1,\ldots,2i+1$,
+scan $x\in V_h$ and, for each $x$, $y\in V_{2i+1-h}$. At a current
+nonzero entry joining different blocks, return $(i,x,y)$ and the
+current state if the roots differ. If the roots agree, perform
+$\operatorname{Blossom}(x,y)$ and continue the scan. Skip zero
+entries and contacts internal to one block.
+\end{enumerate}
+Read the current end of each list, including new entries appended
+during the scan. If no \textsc{Join} returns in these rounds,
+report a miss immediately. A short phase at
+$\ell=2k+1$ uses $\theta=k+1$. In the long part $\theta=\lfloor r/2\rfloor$.
+
+\paragraph{Blossoms.}
+Write $P(x\mid z)$ for the suffix strictly after $z$. In \textsc{Join} take the last
+vertex $c$ of $P(x)$ whose block meets $P(y)$ and the last $c'$ of
+$P(y)$ in that block. Let $U$ be the union of the blocks touched by
+$P(x\mid c)$ and $P(y\mid c')$. If $c\ne c'$, include the common
+block in $U$ and inherit its auxiliary pair $(b,t)$, leaving the
+table and old paths unchanged. Two distinct labeled exits are
+impossible in a singleton or an unmerged pair. If $c=c'$, insert a
+fresh pair. In this case both suffixes are nonempty during
+\textsc{Join}, as justified below. Let $g$ be the first vertex of
+$P(x\mid c)$. In the immediate case of \textsc{Grow} use the
+discovered $g$ and $U=\{g,\bar g\}$ instead.
+
+For a fresh insertion let $(u,v)$ be the edge $cg$ in row--column order and
+$\alpha=C^*_{uv}$. Let $l$ be column $v$ restricted to the side of
+the boundary of $U$ containing $u$, and $w^\top$ row $u$ restricted
+to the side containing $v$, padded by zeros. In old, new order the
+updated table is
+\begin{equation}\label{eq:hi-insert}
+  \begin{pmatrix}
+    C^*-l\alpha^{-1}w^\top&-l\alpha^{-1}\\
+    \alpha^{-1}w^\top&\alpha^{-1}
+  \end{pmatrix}.
+\end{equation}
+The tip is on the row side if $c$ is a row, and on the column side
+otherwise. The bud is on the opposite side. The Schur complement of
+the last entry is exactly $C^*$. The correction changes only entries
+across the boundary. In particular $g$ loses all old outside neighbors
+and $c$ loses all old inside neighbors. Among old vertices the new
+tip sees exactly the former inside neighbors of $c$, and the bud
+sees exactly the former outside neighbors of $g$. Retire $g$, splice
+$bt$ immediately after $c$ in every path meeting $U$, set
+$P(t)=P(c)bt$, and insert $t$ just after $c$ in the label order at
+level $a(c)$. Set $\rho(b)=c$ and redirect predecessors equal to $c$
+inside $U$ to $t$. Add $b,t$ to $U$.
+
+For \textsc{Join}, take the previously unlabeled vertices $z$ of
+the two \emph{old} suffixes. Using the paths after any splice but
+before assigning new upper labels, set on the $x$-arm
+\[
+ P(z)=P(y)\,\operatorname{rev}(P(x\mid z))\,z,\qquad
+ a(z)=2i+1-a(\rho(z)).
+\]
+Interchange $x,y$ on the other arm. Insert this batch in decreasing
+predecessor order, breaking a tie in favor of the retiring vertex.
+Append the nonretired labels to their lists. In immediate
+\textsc{Grow}, the two resulting paths are instead
+$P(\bar g)=P(c)btg\bar g$ and $P(g)=P(c)bt\bar g g$.
+Both levels are $i+1$ and $\bar g$ precedes $g$. Only $\bar g$
+enters a list. In every case make $U$ a block and record the cut
+$U\setminus\{b\}$ at time $2i+1$.
+
+\subsection{The contact and the absence of cancellation}
+
+We use the forest and path invariants of HI
+\cite[Sections 4.3--4.5]{HI}. To relate the conventions explicitly,
+the single-root reduction in \cite[Eq.~(10)]{HI} introduces a root
+$s_0$, a column pair $q,\bar q$, and, for each $s\in S$, a new row
+$\bar s$ paired with $s$. Its only new nonzeros are unit entries
+$s_0q$ and $\bar s\bar q$. Thus $P(s)=s_0q\bar q\bar s s$.
+Original levels and round indices increase by two, and the tested
+sum increases by four. Choose the same order for the original roots.
+Until the first eligible inter-tree contact the added prefix cannot be absorbed
+by a merger within a branch. The original root is its only labeled
+exit into that branch. The entrance retired by any such merger has
+no contact with the added prefix, so \eqref{eq:hi-insert} introduces
+none. Removing the added prefix gives exactly the forest rules.
+
+Here are the particular invariants needed in the sequel.
+\begin{enumerate}
+\item Contracting the blocks in the search forest gives a forest.
+Each discovered nonsingleton block has one unlabeled vertex, its
+upper entrance. Paths entering the block at $z$ begin
+$P(\rho(z))z\bar z$. The two arms beyond a last common block meet
+disjoint sets of blocks. In a fresh insertion every path meeting the
+old $U$ therefore has prefix $P(c)$
+\cite[Lemmas 4.5, 4.6, 4.8 and Corollary 4.9]{HI}.
+\item For either endpoint $v$ of a discovered pair and any labeled
+neighbor $w$ we have $\rho(v)\preceq w$. A nonretired upper vertex
+has its mate nonadjacent to its predecessor
+\cite[Lemma 4.18]{HI}. Tips and retired vertices have no neighbors
+outside their creation block. Indeed at creation this follows from
+\eqref{eq:hi-insert}, and every later insertion takes whole blocks.
+A vertex with no contact across the insertion boundary has unchanged
+contacts and acquires no new neighbors.
+\item In a fresh insertion during \textsc{Join}, every inside
+neighbor of $c$ is an unlabeled upper entrance with predecessor $c$.
+In fact ancestry gives $\rho(v)\succeq c$ for inside vertices.
+For a neighbor equality follows from the preceding property, and
+the lower mate is excluded. Such an upper vertex is the entrance
+of a block immediately below $c$, hence the first vertex on one
+of the arms \cite[Lemmas 4.13--4.16, Claim 4.19 and Lemma 4.61]{HI}.
+If one arm were empty, the labeled endpoint of the other arm would
+itself be such a neighbor. Thus there are exactly two entrances,
+one per arm. In immediate \textsc{Grow} the two contacts are instead
+to the two ends of the discovered pair.
+\item A path to a scanned vertex decomposes as
+\[
+ L(z_1)y_1L(z_2)\cdots y_{b-1}L(z_b),\qquad
+ z_j=\rho(y_j)\prec z_{j+1},\qquad z_b=x
+\]
+for terminal vertex $x$. The $y_j$ are upper vertices, and no $z_j$
+is retired. Each $L(z)$ is an odd fragment in the current block of
+$z$, ending at $z$. Any member with a neighbor \emph{outside that
+block} has rank at most $z$. Different fragments on one path have
+no contacts. For any upper vertex $v$ with $z\preceq\rho(v)$,
+$L(z)$ cannot touch $v$ except at $z$ when $z=\rho(v)$.
+Finally $L(z)\setminus\{z\}$ has a unique perfect matching of
+contacts \cite[Lemmas 4.23--4.29]{HI}. Here the ordinary upper
+fragment is the suffix after the last vertex still unlabeled or
+ranked above its endpoint after the batch. For a retiring entrance
+take the suffix after the bud. Roots, tips and plain lower labels
+have one-vertex fragments. The immediate lower fragment is $tg\bar g$.
+\end{enumerate}
+
+We spell out the scan consequence of these properties
+\cite[Lemmas 4.20--4.22]{HI}. At round $i$ every labeled contact
+across blocks has level sum at least $2i+1$. Every labeled neighbor
+of an undiscovered pair has level at least $i$. Initially both
+statements hold because all roots are rows. In \textsc{Grow}, each
+new lower label has level $i+1$. In an immediate insertion both
+new endpoints have level $i+1$ and every changed old entry involves this
+pair. Any old labeled outsider newly touching the pair formerly
+touched $g$, so has level at least $i$. No contact to another
+undiscovered pair from a processed level-$i$ vertex can be created.
+Consequently after \textsc{Grow} the neighbor bound for an
+undiscovered pair is $i+1$.
+
+In \textsc{Join}, an upper vertex with predecessor level $a$ receives
+level $2i+1-a$. On the $x$-arm ancestry gives $a\le a(\rho(x))$
+and the contact $xy$ gives $a(\rho(x))\le a(y)$. On the other arm the same level bound follows from ancestry
+up to $y$. A splice preserves predecessor levels. Thus the new
+label has level at least $h$ and, at equality, follows $x$ in
+$V_h$. Every old labeled neighbor has level at least $a$. This
+holds even for a newly created entry, since its inside endpoint
+was one of the two entrances at $c$ and its outside endpoint
+formerly touched $g$. Two new upper labels have sum at least
+$2i+2$. New tips have only internal contacts, and new buds are
+unlabeled. Hence the bound for undiscovered pairs persists, and
+no new eligible contact is behind the scan. After a completed
+\textsc{Join} no labeled contact of sum $2i+1$ remains across blocks. Even labeled
+levels are rows and odd ones columns, because each input pair
+changes the side of a path endpoint while an auxiliary pair
+preserves it. Thus the next possible sum is $2i+3$, proving the
+bounds by induction, including a partial last round.
+
+\begin{lemma}[A positive contact]\label{lem:hi-hit}
+A return $(k,x,y)$ gives an augmentation of length $2k+1$ by taking
+the two roots and the input pairs on $P(x)$ and $P(y)$.
+\end{lemma}
+\begin{proof}
+We give the matching argument of \cite[Corollary 4.31]{HI} in
+the forest notation. The paths lie in distinct trees and are disjoint.
+Their concatenation, reversing the second path, has a perfect matching of nonzero entries
+by pairing consecutive positions starting at the first root. To see
+uniqueness, first consider two vertices in fragments on opposite
+arms. An edge between them must be $xy$. Indeed their levels are
+bounded by the two terminal levels. Equality of both levels is
+forced by the sum bound, and within those levels the first contact
+rule forces equality of both slots. A vertex of higher rank sealed
+inside a block cannot contribute such an edge. In particular both
+endpoints of a cross-fragment edge are eligible for scanning,
+since neither tips nor retired vertices can touch another tree.
+
+Assemble the two last fragments first. Each has odd size, so their
+only connecting edge $xy$ is forced. Now attach the earlier fragments
+with their separators in decreasing order of their terminal ranks.
+When $L(z)$ and its separator $v$ are attached, no vertex of $L(z)$
+can meet an already attached separator, whose predecessor is later
+than $z$. Nor can it meet an already attached fragment. Thus $zv$
+is forced by odd cardinality, and the internal matching after deleting
+$z$ is unique. This proves uniqueness on the path vertices.
+
+Every auxiliary pair occurs wholly on or wholly off the paths. An
+omitted tip has no neighbor on them by coherence
+\cite[Lemmas 4.11--4.12]{HI}. More precisely, a path missing the
+tip avoids its entire creation block. At insertion any path
+meeting this block acquires the tip. Reversal at an
+unlabeled entrance preserves this property because the inclusive
+suffix shares no block with the discarded prefix. Also an older tip
+cannot touch a later auxiliary vertex. Its contacts were confined at
+creation and all later mergers take whole blocks. Hence the oldest
+omitted tip must match its bud. Repeating forces all omitted pairs.
+The full minor, including every auxiliary pair, has a unique nonzero
+term. Reversing \eqref{eq:hi-insert} preserves nonsingularity. Removing
+the auxiliary pairs leaves precisely the two singleton rows and
+$a(x)+a(y)$ input pairs, as claimed.
+\end{proof}
+
+\subsection{Freezing the table and pricing its cuts}
+
+Freeze the table just before acting on the first eligible inter-tree contact,
+in round $k$. On a miss freeze after the last completed round and
+put $k=\theta$. In both cases $\ell=2k+1$. Use every cut recorded
+up to this point. They form a laminar family. Each merger takes whole
+blocks and excludes only a fresh bud or one already excluded from the
+cuts it inherits. Each new cut contains at least one input pair and
+strictly enlarges the set of input pairs of each cut it contains.
+Indeed in ordinary \textsc{Join} two different blocks meet, each
+containing an input pair unless it is a singleton. A singleton can
+only be the common exit and is then outside the merged block, with
+two nonempty arms. Immediate \textsc{Grow} starts a new cut on a
+previously undiscovered pair.
+
+Adjoin a root $R$ containing every vertex, with time $D_R=\ell$.
+Write $D_H$ for the recorded time of each proper cut $H$. Times
+weakly increase toward $R$. Let $H(x)$ be the smallest node containing
+$x$, called its owner, and $H(x,y)$ the smallest containing both
+$x$ and $y$. Define the final levels by
+\[
+ f_x=
+ \begin{cases}
+ a(x)&\text{if $x$ is labeled},\\
+ \ell-a(\rho(x))&\text{if $x$ is the unlabeled entrance of a block},\\
+ k+1&\text{if the pair of $x$ is undiscovered}.
+ \end{cases}
+\]
+We claim the following properties of the full table.
+\begin{enumerate}
+\item Singletons lie directly at $R$ with level zero. Input mates
+have the same owner $H$ and level sum $D_H+1$. Each cut splits
+exactly one auxiliary pair, with tip $t_H$ inside and bud $b_H$
+outside. Writing $p_H=f_{t_H}$, we have
+\[
+ 0\le p_H\le (D_H-1)/2,\qquad
+ p_H\le f_x\le D_H-p_H\quad(x\in H).
+\]
+For a tip $t$ and bud $b$, $f_t+f_b=D_{H(t,b)}$.
+\item Every nonzero entry $xy$ satisfies
+\begin{equation}\label{eq:hi-slack}
+ f_x+f_y\ \ge\ D_{H(x,y)} .
+\end{equation}
+\end{enumerate}
+
+For the first assertion, the excluded bud is the only unlabeled
+vertex of its new block. Thus every member of a recorded cut already
+has its final level. Mates in an input pair stay together. A pair discovered
+from level $a$ has levels $a+1,D_H-a$ at its first merger, or the
+same formula with $H=R$ if unmerged. Undiscovered pairs satisfy the
+sum directly. Each cut splits just its designated auxiliary pair.
+The tip retains the level of its predecessor at insertion. The bud
+receives the complementary level when first absorbed without
+inheritance, or by the convention at $R$. Redirecting a predecessor
+through a new tip preserves its level.
+
+For the range bound, a fresh tip is created at a predecessor level
+at most the current round index. In \textsc{Join} this follows from
+the bound by $a(y)$ in the scan argument. Inheritance preserves
+the tip. All remaining pairs in the block are below this tip in
+the predecessor tree, so their predecessor levels are at least
+$p_H$ by ancestry. For each such pair its possible levels are
+$a,a+1,2i'+1-a$, where $a$ is the relevant predecessor level and
+$i'$ the round of assignment, with
+$p_H\le a\le i'\le (D_H-1)/2$. Each is in the asserted range.
+
+For \eqref{eq:hi-slack}, first suppose $H=H(x,y)\ne R$. Entries
+inside the block formed at $H$ cannot change later. If both ends
+were labeled before the merger, they were in different blocks,
+since two labeled vertices of the same old blossom already lie in
+its cut, and an unmerged pair has only one label. Their entry was
+unchanged, so the scan bound applies. For a newly labeled upper
+vertex of predecessor level $a$ the new level is $D_H-a$ and an
+old labeled neighbor has level at least $a$, including when an
+excluded bud is now absorbed. Two new upper levels already sum
+to more than $D_H$. A new tip at level $a(c)$ meets inside the
+cut only the heads of the two arms, both at level $D_H-a(c)$.
+In immediate \textsc{Grow} it meets the two new input labels at
+$i+1$ instead. These cases exhaust the entries internal to $H$
+that are not internal to any earlier cut.
+
+At $R$, two labeled ends with no common proper cut again belong to
+different blocks. Apply the scan bound with index $k$, which on a
+miss is the bound for the next round. A pending entrance uses the
+predecessor inequality against any labeled neighbor. An undiscovered
+pair has no labeled neighbor below $k$, and any two unlabeled ends
+both have level at least $k+1$. This proves \eqref{eq:hi-slack}.
+
+Give $H\ne R$ weight $\lambda_H=(D_{\mathrm{par}(H)}-D_H)/2$
+and vertex $x$ price $\pi_x=f_x-D_{H(x)}/2$. Let
+$\Delta(x,y)$ be the sum of weights of cuts separating $x,y$.
+These are rational counts, independent of the field. Telescoping gives
+\[
+ \pi_x+\pi_y-\Delta(x,y)=f_x+f_y-D_{H(x,y)} .
+\]
+Discard cuts of weight zero. This preserves all owner and common
+ancestor \emph{times}. Call each remaining proper cut a \emph{shell}.
+We may now eliminate, by Schur complementation, auxiliary pairs split
+by no shell. We justify the pivots and the two structural properties
+needed after this elimination.
+
+First, any union of complete auxiliary pairs alone has a unique
+nonzero matching term. Its oldest tip must use its own bud since
+it has no contact with any later auxiliary vertex. Repeat this
+argument after deleting the pair. Thus every such principal submatrix
+is nonsingular. Taking the ratio of determinants before and after
+adding one pair to an eliminated set shows that every next pivot
+exists, and that each surviving pair retains a nonzero tip--bud
+entry. In particular elimination of the remaining pairs can follow
+that of the discarded pairs. The Schur complement in stages agrees
+with undoing all insertions in reverse order.
+
+Second, for a discarded pair $(b,t)$ we have
+$\pi_b+\pi_t=\Delta(b,t)=0$. A new contact $xy$ requires old contacts
+$xb,ty$ or $xt,by$. In the former case
+\[
+ \pi_x+\pi_y\ \ge\ \Delta(x,b)+\Delta(t,y)
+ \ \ge\ \Delta(x,y),
+\]
+and the other case is symmetric. Thus \eqref{eq:hi-slack} persists.
+Also no two tips become adjacent, since a new tip--tip contact would
+require an old one. For any shell $H$ a tip inside $H$ has no outside
+neighbor except possibly its own bud. This holds initially by the
+creation-block property. In an elimination a surviving tip inside
+$H$ can gain a neighbor only through the deleted bud, which must
+therefore lie inside $H$. Its deleted mate lies there too, since no
+shell splits the deleted pair. That mate cannot touch any surviving
+outside vertex by induction. This proves the assertion throughout.
+
+Let $T$ comprise the remaining auxiliary endpoints and $\widehat K$
+be the alternating matrix of the reduced table. Then $\widehat K[T]$
+is nonsingular and its Schur complement is $K_{\rm in}$. If a shell
+$K$ is a child of $H$, either it inherits the same split pair as $H$,
+or $b_K$ is owned by $H$ and $f_{b_K}=D_H-p_K$. There is at most
+one child of the first kind and none at $R$. Indeed a cut
+containing a bud contains its tip as well, and all cuts splitting
+a fixed pair form a chain. If $b_K\in H$ it cannot lie in another
+child, which would then also contain $t_K$.
+
+The depth is at most $k$ below $R$ because every surviving step
+decreases time by at least two. Thus the sum of shell sizes is
+$O(Nk)$, even counting auxiliary names before elimination. To see
+the bound on names, start all unseen endpoints separately. Each
+discovery (including any immediate insertion) or ordinary merger
+decreases the number of blocks meeting input endpoints. There are at most $N$ such
+changes and at most one fresh pair per change.
+
+\begin{lemma}[One crossing for the entire support]\label{lem:one-crossing}
+Let $U$ consist of $2a$ singletons and $L$ complete input pairs. For
+each nonzero matching term $M$ of $\operatorname{Pf}\widehat K[U\cup T]$,
+let $\partial_M H$ be the set of its edges crossing $H$. Then
+\begin{equation}\label{eq:one-crossing}
+ L-a\ell =
+ \sum_{xy\in M}(f_x+f_y-D_{H(x,y)})
+ +\sum_{H\ne R}\lambda_H(|\partial_M H|-1).
+\end{equation}
+Both sums are nonnegative. For $L=a\ell$ every edge is tight in
+\eqref{eq:hi-slack} and every shell is crossed exactly once.
+\end{lemma}
+\begin{proof}
+An input pair contributes one to the price sum and a singleton
+$-\ell/2$. Each auxiliary pair contributes the total weight of
+the shells splitting it, counting each shell once overall. Sum
+the same prices along $M$ to get \eqref{eq:one-crossing}. Inside
+each shell the support is odd, since it contains exactly one
+split tip and otherwise only whole pairs.
+\end{proof}
+
+Up to a fixed ordering sign the Pfaffian just used equals
+$\operatorname{Pf}\widehat K[T]\operatorname{Pf}K_{\rm in}[U]$.
+Indeed, after putting $T$ first, simultaneous block row and
+column elimination is a congruence of determinant one with diagonal
+blocks $\widehat K[T]$ and $K_{\rm in}[U]$.
+If any gain were shorter than $\ell$, take a shortest one, of
+length $d<\ell$. Apply Lemma~\ref{lem:tightspan} at length $d$.
+Its completion gives $a=1$, $L=d$ and a nonzero Pfaffian. Some
+matching term must then be nonzero, contradicting $d-\ell<0$ in
+\eqref{eq:one-crossing}. Thus a miss rules out every length below
+$2\theta+1$, and Lemma~\ref{lem:hi-hit} gives a shortest augmentation
+on a hit.
+The long search horizon suffices since a shortest augmentation
+of length $d$ exchanges $d+1\le r$ rows. For a tight endpoint of gain
+$a$, Lemma~\ref{lem:tightspan} supplies a completion using the old
+singletons. The equality case applies to its entire difference from
+the starting basis, with $T$ added just once. The previous intermediate
+supports need not be contained in this difference.
+
+\section{The information a shell passes to its parent}\label{sec:expose}
+
+For a shell $H$, let $E(H)$ be its input pairs and $E_0(H)$ the
+ones outside its children. Put $D=D_H=2h+1$ and $p=p_H$. Let
+$A_H$ agree with $\widehat K$ at entries $xy$ with $H(x,y)=H$
+and $f_x+f_y=D$, and be zero elsewhere. Use the same convention
+at $R$. Write $A_H[u,v]=u^\top A_Hv$ and identify a position with
+its coordinate vector.
+
+\subsection{Signed contraction and masked tests}
+
+Fix $Q\subseteq E(H)$, and take in $H$ all endpoints of $Q$ and
+all of $T\cap H$. Order these $2b+1$ positions $x_1,\ldots,x_{2b+1}$
+with each descendant contiguous. To leave $x_i$ exposed, pair all
+other positions by tight contacts, counting a fictitious edge from
+$x_i$ to the exterior. Require one crossing at every proper descendant.
+Write $\mathcal M_i$ for the resulting matchings of the other
+positions, with $\operatorname{sgn}(M)$ the Pfaffian sign in their
+induced order. Before projection the cofactor has entries
+\[
+ \widetilde w_{x_i}=(-1)^{i-1}\!
+ \sum_{M\in\mathcal M_i}\operatorname{sgn}(M)
+ \prod_{\substack{\{x_j,x_l\}\in M\\ j<l}}
+ \widehat K_{x_j x_l}.
+\]
+Set unselected coordinates to zero. Finally hide each auxiliary tip whose bud also
+lies in $H$, by setting its \emph{output} coordinate to zero. Denote
+this projected cofactor by $w_H(Q)$.
+
+To see the substitution rule, expand a matching on the chosen
+positions. Each child $K$ has odd size and exactly one endpoint
+used in an edge to the exterior of $K$, possibly the fictitious
+edge. Move this endpoint to the end of the child block. If it
+was in position $i$ there, the sign is $(-1)^{i-1}$, since the
+block has odd length. Its even remainder moves past all other
+positions with sign $+1$. Summing the internal matchings now
+replaces the child by its cofactor vector. The exterior edge
+contributes the pairing $A_H[u,v]$ of the two corresponding
+vectors, or its pairing with the final test position. Conversely
+these choices reconstruct exactly the original matchings. This
+proves the substitution rule up to a common ordering sign,
+including over fields of characteristic two. A hidden tip can
+never be the endpoint used outside its block because its bud
+is internal. Its internal edges must still be kept in the sum.
+
+Concretely, the contracted positions are the two endpoints of
+each chosen direct pair, the vector of each child $K$ with a
+distinct bud together with $b_K$, and one starting position.
+This last position is the vector of the inheriting child if
+one exists and $t_H$ otherwise. A child vector here means
+$w_K(Q\cap E(K))$, embedded by zero extension. At $R$ the
+selected singleton rows replace the starting position. The resulting
+Pfaffian is the full matching sum whenever the selected support
+satisfies $L=a\ell$, by Lemma~\ref{lem:one-crossing}.
+
+For $Q=\varnothing$, induction gives a nonzero multiple of $t_H$.
+Indeed every noninheriting empty child supplies only its tip
+as a possible coordinate. At the parent this tip is hidden from
+the output and can match only its bud, by the preceding protection
+property. Their entry survives in $A_H$ because it is nonzero,
+their first common node is $H$ and their level sum is $D_H$.
+Remove this forced pair of positions, retaining its nonzero scalar
+factor. This leaves the starting position, a nonzero multiple of
+$t_H$. The same removal applies to any empty noninheriting child
+of a nonempty selection.
+
+\begin{lemma}[Exposure level and side]\label{lem:hi-grade}
+In every contributing matching, the exposed position has level
+$\mu_H(Q)=p+|Q|$. Its side is determined by $H$ and $|Q|$.
+In particular $w_H(Q)=0$ if $\mu_H(Q)>D-p$.
+\end{lemma}
+\begin{proof}
+Work term by term, before summing any coefficients. Give a
+position of level $i$ value $i-D/2$. In the contracted
+table contacts have value sum zero. In the empty selection the total
+is $p-D/2$. Each direct input pair adds one, and a child $K$ changes
+the total by $\mu_K-p_K$ by induction, including an inherited start.
+The exposed position carries the total. For the side, count rows
+minus columns in the original region. At $Q=\varnothing$ the
+difference is the sign $\sigma_H\in\{1,-1\}$ of the split tip. Each
+input pair adds $2$ or $-2$. A surviving term has difference $\pm1$,
+uniquely determined by $\sigma_H+2|Q|$ modulo four.
+\end{proof}
+
+These rules give an ordinary determinant test even for a singular
+proposal. Fix $Q$ and a test vector $z$. Add a final test position
+outside $H$ with entries $z_x$ from selected visible coordinates
+$x$, keeping every internal position whether visible or hidden.
+Among original contacts keep only tight ones. For each shell
+$K\subseteq H$, including $H$, compute the number of rows minus
+the number of columns on the chosen positions in $K$. If its
+absolute value differs from one or the prescribed level lies
+outside the range of $K$, return zero. Otherwise retain a crossing
+entry only if its endpoint in $K$ is on the excess side and has
+level $p_K+|Q\cap E(K)|$. Apply all these restrictions simultaneously,
+including to the test edge. Place the test position on the side
+opposite the excess of $H$.
+
+In a perfect matching of the masked matrix every crossing at $K$
+has the same orientation. Internal contacts cancel in the row
+excess, so exactly one crossing remains. Conversely, any term in
+the cofactor expansion against $z$ satisfies all masks by applying
+Lemma~\ref{lem:hi-grade} to each nested region. Expanding at the
+last position gives $z^\top w_H(Q)$, up to a common ordering sign.
+Grouping the two sides now turns the Pfaffian into a square
+determinant up to sign, with the same normalization for all $z$.
+Local visibility and visibility at the maximal containing shell
+can differ only at the split tip of $H$. For positive $|Q|$ this
+tip fails the level test. An empty state retains its local tip
+until its forced edge is used.
+
+\subsection{Folding the levels}
+
+For $1\le i\le D$ put $F_D(i)=\min(i,D+1-i)$ and let
+$F_D(a,b]$ denote the multiset of these values for $a<i\le b$.
+Both ends of a direct pair $e$ have the same folded value $j_e$.
+Write $\mu_K=\mu_K(Q\cap E(K))$ for each child.
+Every contributing term satisfies
+\begin{equation}\label{eq:fold}
+ \biguplus_{e\in Q\cap E_0(H)}\{j_e\}
+ \ \uplus\ \biguplus_{K\text{ child of }H} F_D(p_K,\mu_K]
+ = F_D(p,\mu_H(Q)] .
+\end{equation}
+All the folds on the left use the \emph{parent's} time. To prove
+this, repeat the level count with the rational vector
+\[
+ u(i)=\sum_{j=1}^i {\bf e}_{F_D(j)}
+       -\tfrac12\sum_{j=1}^D {\bf e}_{F_D(j)}.
+\]
+Reflection of the index interval gives $u(i)+u(D-i)=0$ for
+$0\le i\le D$ and $u(i)+u(D+1-i)={\bf e}_{F_D(i)}$ for $1\le i\le D$.
+Thus each contracted contact contributes zero. A direct input pair
+contributes its folded unit vector and the change at a child is
+$u(\mu_K)-u(p_K)$, including for the starting child. Equating their
+sum to $u(\mu_H(Q))-u(p)$ proves \eqref{eq:fold}.
+
+At $R$ take $D=\ell$ and $2a$ singleton rows. A complete matching
+leaves no exposure, while the singleton rows contribute $2a u(0)$.
+Thus the right side at $R$ is $a$ copies of $F_\ell(0,\ell]$.
+These multiset identities can be subtracted for two contributing
+profiles if direct pairs are retained and each child height is
+nondecreasing. A child then contributes only the interval of new
+levels, regardless of which input pairs are retained inside it.
+
+\begin{lemma}[Two coordinates suffice]\label{lem:two-coordinates}
+Every $w_H(Q)$ has at most two nonzero coordinates.
+\end{lemma}
+\begin{proof}
+The assertion holds for the empty selection. Assume $w_H(Q)\ne0$
+and put $f=\mu_H(Q)>p$. There is a contributing matching, so
+\eqref{eq:fold} holds. Every nonempty child $K$ has $\mu_K\le f$.
+Indeed, if $\mu_K\le h+1$, its last folded value is $\mu_K$ and
+is first available at that level. If $\mu_K>h+1$, put
+$j=D+1-\mu_K$. We have $j>p_K$ because $\mu_K\le D_K-p_K$ and
+$D_K\le D-2$. The child interval uses $j$ twice, forcing the
+right side to reach the second occurrence at $\mu_K$.
+
+Consider all possible exposed positions in the contracted table.
+An unchanged start has level $p$ and empty noninheriting children
+have been removed. By the level lemma the only candidates are
+\begin{enumerate}
+\item a nonempty child vector with $\mu_K=f$, including an
+inherited start,
+\item a direct input endpoint at level $f$,
+\item the bud of a nonempty child with $D-p_K=f$.
+\end{enumerate}
+Let $j=F_D(f)$. Every candidate requires a contribution of $j$
+on the left of \eqref{eq:fold}. For a bud this is the first step
+of its child, since $F_D(p_K+1)=j$. A child of the first kind
+uses the entire multiplicity of $j$, once if $f\le h+1$ and twice
+otherwise, as just shown. Its own bud, if present, cannot have
+level $f$, since $D-p_K>D_K-p_K\ge f$. No other candidate remains.
+Expanding the contracted cofactor at this single position shows
+that $w_H(Q)$ is a scalar multiple of the embedded child vector.
+No output coordinate of this vector is hidden at the parent,
+since $f>p_K$ excludes its tip. Induction gives the bound.
+
+In the remaining cases distinct contributing children and direct
+pairs use separate occurrences of $j$, of which there are at most
+two. A direct pair can supply two level-$f$ endpoints only at
+$f=h+1$. Then $j$ has multiplicity one, so this pair alone
+supplies the candidates.
+\end{proof}
+
+For example, take $D=7$ and $p=1$. The consecutive folded values
+available are $2,3,4,3,2$. A child with $p_K=2$ and
+$D_K=5$ can advance only to level $3$. This uses a folded $3$ and
+makes its bud at level $5$ a candidate. A child ending at $5$
+would require $p_K=0$ and $D_K=5$,
+which violates $p_K\ge p$ and uses the absent value $1$. Thus any
+exposure at $5$ here is supported on direct endpoints or buds.
+When both coefficients occur we must keep their relative sign.
+For instance over an odd-characteristic field the functional
+$(1,-1)$ vanishes on $(1,1)$ but not on $(1,-1)$.
+
+\paragraph{Static spaces.}
+The space needed at each level is
+\begin{equation}\label{eq:publish}
+ W_H(f)=\operatorname{span}_{F}
+ \{w_H(Q): Q\subseteq E(H),\ p+|Q|=f\}.
+\end{equation}
+Each space is fixed at the hit. The proof of contraction is
+multilinear in the child vectors, since exactly one position of
+each child is used. Consequently, for a nonzero exterior test,
+one can replace each growing child in turn by a representative
+from any spanning family of actual exposures at its new height.
+Holding all other arguments fixed gives a linear functional that
+is nonzero on at least one member. Children with unchanged support
+can simply be held fixed. At the root the same argument applies to
+the maximal shells. This explains why the computation can use a
+static family while allowing a growing group to replace its whole
+support. Computing small spanning families and recovering their
+witnesses without enumerating $Q$ is the next task.
+
+\section{Computing all shell bases in one pass}\label{sec:shell}
+
+A phase may replace the support already chosen inside a maximal shell.
+The exterior needs its size and its current exposure vector. We tabulate
+a basis of each space $W_H(f)$ from~\eqref{eq:publish} once, processing
+children before parents. Every stored direction comes with a specific
+support $Q$ and is a nonzero scalar multiple of $w_H(Q)$. This enables
+us to decode a successful test even after many replacements.
+
+A single choice in a child can represent many input pairs, whereas we
+want to extend a minor one pair at a time. We first expand the choice
+into unit steps. The number of ways to combine these steps can be
+exponential. Complementary levels reduce every successful test to blocks
+of order at most two. A forest then suffices to represent the
+two-position choices without constructing the full graph.
+
+\subsection{Representing a change of size by unit steps}
+
+Fix $H$ with $D=D_H=2h+1$ and $p=p_H$. Write $E_b(H)$ for the input pairs
+of $E(H)$ on side $b$ of the initial dictionary of the phase, and
+$\eta_b(H)=\mathbf 1_{\{t_H\text{ on side }b\}}$. Set
+\[
+ L_H=\min\bigl\{|E(H)|,\,D-2p,\,
+                 \min_b(2|E_b(H)|+\eta_b(H))\bigr\}.
+\]
+Only offsets $1\le i\le L_H$ need to be computed. Indeed, a nonzero
+exposure at $f=p+i$ requires $f\le D-p$ and
+\begin{equation}\label{eq:shell-count}
+ 2|Q\cap E_b(H)|+\eta_b(H)=i+\mathbf 1_{\{\text{exit on side }b\}}.
+\end{equation}
+Each internal contact uses one position on each side, and every complete
+auxiliary pair supplies one of each. Offset zero has the known tip direction.
+
+Construct a fixed list of \emph{records}. Each record $a$ has two
+positions $a^-,a^+$ called mates, interchanged by $x\mapsto\bar x$.
+Write $f_{a^-}=D-\tau_a$ and $f_{a^+}=\tau_a+1$, so the levels
+sum to $D+1$. Each position $x$ carries a numerical vector
+$v_x$ in the frozen coordinates, possibly zero. There is also a starting
+position $o$ of level $p$ with $v_o$ the unit vector at $t_H$.
+\begin{enumerate}
+\item Each direct pair in $E_0(H)$ contributes one record. Order its
+      positions arbitrarily and use their original levels and unit vectors.
+\item For each child $K$, let $d_K$ be its largest positive offset with
+      a nonempty basis, or zero if none exists. At step $i=1,\ldots,d_K$
+      use levels
+      \[
+          f_{a^-}=D-p_K-i+1,\qquad f_{a^+}=p_K+i.
+      \]
+      Make a record for each stored direction at $p_K+i$, putting
+      this vector at the exit $a^+$. At an empty intermediate step
+      make one record with $v_{a^+}=0$.
+\item At step one put the unit vector at $b_K$ on the entrance $a^-$.
+      If $K$ inherits the tip of $H$, replace this by a zero vector
+      with a private unit contact to $o$. At every step $i>1$ the
+      entrance has zero vector and private unit contacts to \emph{all}
+      exits of step $i-1$ of $K$.
+\end{enumerate}
+Both positions of a child record have the side of its exit, alternating
+from the side opposite $t_K$ at step one by Lemma~\ref{lem:hi-grade}.
+Use the same rule for gaps. All record levels are in $[p+1,D-p]$,
+by the level bounds in $H$ and $K$ and the mate sums.
+
+Let $M_{xy}=A_H[v_x,v_y]$ except for the private entries, where
+$M_{a^-,x}=1$ from the entrance to its designated partners and
+$M_{x,a^-}=-1$. All copies of a given entrance have identical rows.
+Every nonzero entry joins complementary levels, summing to $D$.
+For a linear test $z$ at $f>p$, append a position $*$ at $D-f$ with
+$M_{x*}=z^\top v_x$ at level $f$ and zero elsewhere, extending by
+alternation. The test uses the projected coordinates of $H$. In
+particular a private entrance or a gap exit has zero test entry.
+Call the test successful on a list of distinct records if the principal
+submatrix on these whole records and $o,*$ is nonsingular.
+
+\begin{lemma}[Prefix expansion]\label{lem:shell-prefix}
+Every successful list has $f-p$ records. In each child it uses
+one record at every step of a prefix, possibly empty, and the last
+exit of a nonempty prefix is genuine. Decode any such list by taking
+the direct pairs and, in each used child, \emph{only} the support of
+its last exit. The decoded set $Q$ has size $f-p$, and success is
+equivalent to $z^\top w_H(Q)\ne 0$. Every test nonzero on $W_H(f)$
+succeeds on some such list.
+\end{lemma}
+\begin{proof}
+For $j$ records a nonzero matching term gives
+$j(D+1)+p+(D-f)=(j+1)D$ by summing the levels. Repeated entrances at
+a step give equal rows. A missing predecessor at step $i>1$ gives a
+zero row. A last zero exit would have no successor and hence also a
+zero row. Disjointness of child blocks and direct pairs now gives the
+size assertion.
+
+Expand the Pfaffian along private entrances in decreasing step order.
+Each forces the preceding exit (Figure~\ref{fig:records}).
+An inherited first entrance removes $o$. An unused ordinary child and
+its bud were suppressed in advance by their forced tip--bud entry.
+An unused inheriting child is represented by $o$. The remaining
+Pfaffian is exactly the contracted test of Section~\ref{sec:expose}
+up to a nonzero scalar independent of $z$. This proves the equivalence
+even if the contracted test vanishes.
+
+Finally, if $z$ is nonzero on the span, choose a support it detects.
+With the other children fixed the contracted Pfaffian is linear
+in the direction of each used child. Replace these directions one
+at a time by basis members at their respective offsets, preserving
+success. Fill earlier steps arbitrarily, including the prescribed
+zero records at gaps. The forced expansions prove success of this list.
+\end{proof}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+ \foreach \i/\x in {1/0,2/4.35,3/8.7}{
+   \draw[fill=shade,draw=ink,rounded corners=3pt] (\x,-.46) rectangle ++(2.7,.92);
+   \node at (\x+.57,0) {$a_{\i}^-$};
+   \node at (\x+2.13,0) {$a_{\i}^+$};
+   \draw[ink,densely dashed] (\x+.94,0)--(\x+1.76,0);
+   \node[font=\small] at (\x+1.35,.78) {$p_K+\i$};
+ }
+ \foreach \x in {2.7,7.05}{
+   \draw[very thick,sea] (\x,0)--++(1.65,0);
+   \node[above,text=sea] at (\x+.825,0) {$1$};
+ }
+ \draw[ink,thick] (-.75,0)--(0,0);
+ \draw[ink,thick] (11.4,0)--(12.15,0);
+ \node[below,font=\small] at (.57,-.53) {$b_K$};
+ \node[below,font=\small] at (10.83,-.53) {$w_K(Q_3)$};
+\end{tikzpicture}
+\caption{A noninheriting child $K$ used to depth three. Boxes are
+selected records and dashed lines indicate mates. Solid unit entries
+force the matches $a_2^-a_1^+$ and $a_3^-a_2^+$ in this restriction.
+Only the two outside positions survive the expansion. The last exit
+represents a nonzero multiple of $w_K(Q_3)$ with $|Q_3|=3$.
+No containment of the earlier supports in $Q_3$ is required.}
+\label{fig:records}
+\end{figure}
+
+
+\subsection{Two sweeps through the levels}
+
+We first describe the full recurrence, excluding $*$ from both
+sweeps. Only levels $p<f\le p+L_H$ need final answers. Start with
+$R_p=\{o\}$ and, for $p\le b<h$, compute
+\[
+ R_{b+1}=\{x:f_x=b+1,\ M_{u,\bar x}\ne0\text{ for some }u\in R_b\}.
+\]
+Keep one predecessor for each reached position. For $p<f\le h$ the
+candidates are $v_u$ for $u\in R_f$.
+
+For $h+1\le f\le D-p$ define a graph $G_f$ on the positions of level
+$f$. The edges of $G_{h+1}$ are exactly the records with both mates
+at $h+1$, called central records. For $h+1\le f<D-p$, set
+\begin{equation}\label{eq:shell-transfer}
+\begin{aligned}
+ B_{ix}&=M_{\bar i,x}
+ &&(f_i=f+1,\ f_x=f),\\
+ ij\in G_{f+1}&\ \Longleftrightarrow\
+ \exists xy\in G_f:\ \det B[i,j\,;\,x,y]\ne0.
+\end{aligned}
+\end{equation}
+Here the two row indices precede the two column indices in a minor.
+The high-level candidates, including the central case, are
+\begin{equation}\label{eq:shell-ray}
+  M_{ux}v_y-M_{uy}v_x,\qquad u\in R_{D-f},\quad xy\in G_f .
+\end{equation}
+Both coefficients use \emph{the same} reached position. A witness for an edge is
+the central record or a preceding edge giving its nonzero minor.
+We will store these links only on a sparse subset of edges.
+
+\begin{lemma}[Correctness of the sweeps]\label{lem:shell-sweeps}
+For $p<f\le D-p$ the full set of candidates at level $f$ spans
+$W_H(f)$. Every nonzero candidate is proportional to $w_H(Q)$ for
+a support $Q$ recovered from its forward and edge witnesses.
+\end{lemma}
+\begin{proof}
+Group the test matrix of a successful list by complementary levels.
+Since $D$ is odd it is a direct sum of alternating blocks
+$\left(\begin{smallmatrix}0&B'\\-{B'}^\top&0\end{smallmatrix}\right)$.
+Success requires every $B'$ to be square and nonsingular.
+Let $c_b$ count positions at level $b$ for $0\le b\le h$, hence also
+at $D-b$. The mates of the record positions at $b$ are exactly the
+record positions at $D+1-b$. Accounting for the unpaired positions
+$o,*$ at $p,D-f$ gives, with $c_{-1}=0$,
+\[
+ c_b-c_{b-1}=\mathbf 1_{\{b=p\}}+\mathbf 1_{\{b=D-f\}}
+                   -\mathbf 1_{\{b=f+1\}} .
+\]
+For $f\le h$ there is one row at each level $p,\ldots,f$ and none
+elsewhere on the lower half. Successive scalar blocks give a forward
+path, ending with the test $z^\top v_u$.
+
+For $f>h$ there is one row from $p$ up to but excluding $D-f$, then
+two through $h$. The two upper positions at $h+1$ must be mates.
+Starting there and moving outwards, each two-row block above $D-f$
+has columns $x,y$ and rows $\bar i,\bar j$, yielding exactly the
+minor in~\eqref{eq:shell-transfer}. At $D-f$ the rows are a reached
+position $u$ and $*$. This determinant, up to sign, is the test on
+\eqref{eq:shell-ray}. Thus every successful test detects a candidate.
+
+Conversely follow the forward links and, in the high case, the
+witnesses of the edge back to the center. The records are distinct.
+In the high case their lower mate levels are $p+1,\ldots,D-f$ on the
+forward path, then $D-f+1,\ldots,h$ with two different records at
+each level in the edge witnesses, followed by the central record.
+This gives $(D-f-p)+2(f-h-1)+1=f-p$ records. In the low case the
+forward path alone contributes $f-p$ records. The resulting blocks
+are nonsingular whenever the test detects the candidate.
+
+Fix a nonzero candidate and its links. Some test detects it, so the
+list decodes by Lemma~\ref{lem:shell-prefix}. The same list works
+for every test detecting that candidate. Thus every functional
+vanishing on the decoded exposure vanishes on the candidate, which
+is a nonzero multiple of that exposure. The first implication gives
+spanning by separation in finite dimension.
+\end{proof}
+
+\subsection{Retaining enough edges}
+
+The graphs in~\eqref{eq:shell-transfer} can be dense. Write
+$a_x=(M_{ux})_{u\in R_{D-f}}$ and call $x$ live if $a_x\ne0$.
+Retain a spanning forest on the live induced graph and, for each other
+vertex having a live neighbor, one edge to such a neighbor.
+For a linear functional $z$, put $z_x=z^\top v_x$.
+Annihilating all the directions amounts to
+\begin{equation}\label{eq:shell-balance}
+                    a_x z_y=a_y z_x \qquad(xy\in G_f).
+\end{equation}
+On a live path, a zero $z_x$ propagates through the path. Otherwise
+$a_x/z_x$ is constant. In either case the endpoint equation follows.
+For a nonlive vertex $x$ with a live neighbor the equations require
+precisely $z_x=0$. Two nonlive endpoints impose no constraint.
+The retained edges thus suffice for the current answer.
+
+\begin{lemma}[Propagation of the forest]\label{lem:shell-forest}
+Using just the retained edges on the right of~\eqref{eq:shell-transfer}
+preserves the live components and all incidences of nonlive vertices
+with the live set, in the sense of existence of a live neighbor.
+\end{lemma}
+\begin{proof}
+Restrict $B$ to rows live at $f+1$. A row $i$ belongs to this
+restriction exactly when $\bar i\in R_{D-f}$, by the recurrence
+from $D-f-1$ to $D-f>p$. All reached positions at $D-f$ have mates.
+The nonzero columns of the restriction are therefore precisely the
+live vertices at $f$. Only live--live column edges can give a
+live--live row edge.
+
+Consider a connected component of the live column graph. If its columns
+have rank one there is no live row edge from this component. Otherwise some
+tree edge joins independent columns. The rows supported on those two
+columns become connected, since two independent pivot rows are adjacent
+and each nonzero row on the two columns is adjacent to one of them.
+An adjacent pair of proportional columns has equal supports. Traversing
+the tree thus connects all rows supported anywhere in the component.
+
+For an additional, nonlive row $u$, failure to make a minor with any
+live row on a tree edge $xy$ says $u_x B_{\cdot y}=u_y B_{\cdot x}$
+on the live rows. On live columns this propagates along the tree.
+On an edge from a zero column $x$ to a live column it says $u_x=0$,
+independently of the neighbor. Two zero columns never yield a hit.
+These are exactly the required tests.
+\end{proof}
+
+Starting with the central records, we can therefore thin after
+every transfer. Each retained edge is a true edge with a witness,
+and the resulting graph at each level has the same live components
+and the same nonlive vertices adjacent to them as the full graph.
+Here only existence of a live neighbor is asserted for each such
+vertex.
+
+\paragraph{Computing the transfer sparsely.}
+Orient the retained trees toward live roots, with nonlive vertices as
+leaves. For now count each position separately. Store the distinct
+live rows with nonzero entry in column $x$ of $B$ as a list $D_x$.
+On each edge from child $x$ to parent $y$ with $D_x\ne\varnothing$,
+test the first row of $D_x$ against all rows in
+\[
+                  D_x\quad\text{and the first } |D_x|+1
+                        \text{ entries of }D_y .
+\]
+Here a test computes the two-row minor in columns $x,y$. If any
+entries of $D_y$ are omitted, the prefix already contains a row
+outside $D_x$, giving a nonzero minor. Otherwise the scan tests a
+nonzero row against all possibly nonzero rows, detecting rank two
+exactly.
+
+On finding two pivot rows emit their edge. For each of the two
+columns, on its \emph{first} independent incidence, join every other
+row of its support to a pivot using a nonzero minor. Each such row
+has a partner since the pivots span the two-dimensional row space.
+On a later independent incidence at least one new pivot belongs to
+that already connected support. Thus the emitted edges connect
+exactly the required live components. Store $xy$ as their witness.
+Each column is a child at most once, and its full support needs
+expansion at most once.
+
+To find neighbors for nonlive rows, save for each retained column
+edge at most two live rows spanning its two-column restriction.
+Use the two pivots in rank two and the first available rows of the
+two lists otherwise. Place a reference to this information at each
+endpoint whose opposite endpoint is live. For a nonlive row $u$ scan
+the references at its nonzeros, stopping at the first nonzero minor
+against a saved row. Any nonzero minor has a nonzero product
+$u_xB_{iy}$ or $u_yB_{ix}$ with $i$ live. Thus it is covered by a
+reference and the spanning rows detect success. A failed reference
+at $x$ has $u_x\ne0$ and must have $u_y\ne0$ as well, since $y$ is
+live. The forest induced by the support of $u$ has at most the size
+of that support in edges, each charged at most twice. The entire
+transfer, including a traversal to thin its output again, is linear
+in the numbers of positions, retained edges and nonzeros of $B$
+with indexed entry access.
+
+\paragraph{Shared entrances.}
+To realize the bound without multiplying the number of contacts,
+give all copies of one entrance a single address. Keep distinct
+record indices for taking mates. All other positions have their own
+addresses. In the forward sweep scan a reached address once with
+one reached representative $u$. A nonzero contact to an address
+marks it with this predecessor. Then visit the \emph{mates} $x$ of
+the positions at each marked address, recording $u$ for them.
+In particular reachability of $x$ is determined by the address of
+$\bar x$, even when $x$ shares its own address with other positions.
+
+For a transfer, project column vertices to their addresses. Copies
+have identical columns, profiles $a_x$ and images $v_x$. A projected
+loop yields zero minor and zero direction. Keep a physical witness
+for each remaining edge used. Every live path projects to a live walk
+after deleting loops, and an edge from a nonlive to a live vertex
+keeps that property. Thus the projected edges still suffice by
+Lemma~\ref{lem:shell-forest}, and can be thinned again. A minor
+computed on addresses is valid for the particular edge witnessing
+them.
+
+Group eligible rows $i$ by the address of $\bar i$ and the live bit
+of $i$. There are at most two classes per mate address. Transfer on
+one representative per class, then restore physical rows before
+projecting to the next column addresses. Rows in a class have zero
+mutual minor and identical minors against all other rows. Give each
+extra live copy an edge to a live neighbor of its representative if
+one exists, reusing the same witness. Otherwise all these copies
+are isolated in the live graph. For every extra nonlive copy retain
+a witness to the representative's live neighbor whenever present.
+This costs one additional edge per copy at most. Throughout, each
+retained edge refers to actual record indices and to a single
+witness at the preceding level.
+
+\paragraph{Selecting an independent list.}
+At a terminal level identify duplicate entrance addresses, keeping
+one physical witness for each chosen edge. Call a position visible
+when $v_x\ne0$, independently of whether it is live. The visible images
+at distinct addresses are independent. Direct positions and ordinary
+buds are separate axes, and each child supplies a basis on its own
+coordinate set. At a low level take precisely the distinct visible
+images reached. At a high level thin the projected graph and use
+\eqref{eq:shell-balance} as follows. Each row chosen for an edge
+contributes the corresponding vector in~\eqref{eq:shell-ray}.
+\begin{enumerate}
+\item Each visible nonlive vertex with a live neighbor contributes
+      its own direction, using any row nonzero at that neighbor.
+\item In a live tree with invisible vertices, mark all of them.
+      They already satisfy $z_x=0$. In an entirely visible tree with
+      an edge of independent profiles, take the two pivot rows of
+      one such edge and mark its endpoints. These equations likewise
+      force both values to zero. In either case propagate marks from
+      a marked $x$ to an unmarked neighbor $y$ using a row nonzero
+      at $x$, forcing $z_y=0$.
+\item In an entirely visible tree with proportional profiles along
+      every edge, choose a root. Traverse outwards, taking one row
+      nonzero at the parent per tree edge. This imposes the full
+      equation for the edge by proportionality. An isolated vertex
+      requires no row.
+\end{enumerate}
+The chosen rows imply all the equations and therefore span the answer.
+They are independent because each propagation or outward traversal
+introduces a fresh visible coordinate with nonzero coefficient, and
+a two-row start has a nonsingular pivot minor. The profile tests have
+the same child-first scan bound as the transfer. Backtracking a chosen
+row and its edge gives a genuine support by
+Lemma~\ref{lem:shell-sweeps}. Even when an input image already has two
+coordinates, the result after combining coefficients has at most two
+by Lemma~\ref{lem:two-coordinates}.
+
+\subsection{Width and total cost}
+
+\begin{lemma}[Width on each side]\label{lem:shell-width}
+For a shell $H$ and either side $b$, there are at most $5|E_b(H)|$
+records on that side in the list offered to the parent, including
+gap records. The same bound holds for the number of numerical
+contact positions, counting the first entrance once.
+\end{lemma}
+\begin{proof}
+At positive offsets an exposure coordinate is an input endpoint or an
+internal bud. It determines its offset by its level. Independence at
+each level therefore charges all genuine directions on side $b$ to
+at most $2|E_b(H)|$ input endpoints and the distinct possible buds.
+
+For any such bud, let $C$ be the highest shell separating it from its
+tip and $U$ its parent, contained in $H$ or equal to it. Choose a nonzero
+cofactor term exposing this bud in $H$. It also exposes the bud in
+$U$, since the fictitious edge crosses $U$. The child $C$ must be
+used, since otherwise its tip would force the bud. Let $i_C,i_U$
+count the input pairs used in the respective shells in this term.
+The exit of $U$ is the bud at level $D_U-p_C$. By the level count
+and $p_U\le p_C$, $D_U\ge D_C+2$,
+\[
+  i_U=D_U-p_C-p_U\ \ge\ D_C+2-2p_C\ \ge\ i_C+2 .
+\]
+The child tip is opposite $b$ and the parent exit is on $b$.
+By~\eqref{eq:shell-count} at least one and at most $(i_C+1)/2$
+pairs on side $b$ occur in $C$, while at least $i_U/2$ occur in $U$.
+In particular some selected pair on $b$ in $U$ lies outside $C$,
+so $\varnothing\ne E_b(C)\subsetneq E_b(U)$. Different buds give
+distinct nonempty sets $E_b(C)$, since on a nested pair the smaller
+set is already strictly smaller at its parent. They are laminar, so
+there are at most $2|E_b(H)|$ of them (adjoin the singletons and count
+branching nodes). Finally the steps alternate sides beginning opposite
+the tip. Applying~\eqref{eq:shell-count} to a witness at the last
+nonempty step bounds the number of steps on $b$ by $|E_b(H)|$.
+Indeed the number of steps on $b$ equals the number of selected
+pairs on $b$ in that witness. This pays for all gaps in the record
+count, or for the first entrance in the contact count.
+\end{proof}
+
+For each shell partition $E(H)$ into one-element blocks for direct
+pairs and one block per child. Write $c_H=|E(H)|$ and let $a_H$ count
+unordered numerical contact candidates across distinct blocks on
+opposite sides, using one address per entrance. Within a child,
+two exits give zero in $A_H$ and a positive exit is never complementary
+to its own bud. A direct pair lies on one side. Thus only contacts at
+$o$ and private links remain, with $O(1+c_H)$ descriptors since each
+exit links to at most one next entrance address.
+
+By Lemma~\ref{lem:shell-width} a block containing $q$ pairs on a
+given side contributes at most $5q$ numerical addresses on that side,
+also for a direct block. Consequently
+\[
+ \sum_H a_H\le25|J|(m-|J|),\qquad
+ \sum_H c_H\le mk .
+\]
+Indeed an opposite-side pair of input identifiers is charged only at
+its least common ancestor. An input identifier lies in at most $k$
+positive shells by strict decrease of the cut times. To enumerate
+contacts, visit the nonempty address lists of the two sides by block.
+Skip a block paired with itself in constant time. Every other visit
+outputs at least one candidate. Computing a coefficient uses at most
+four physical entries by Lemma~\ref{lem:two-coordinates}.
+
+Bucket both orientations by level, preserving indexed access to
+entries and lists of nonzeros. Each contact participates at a bounded
+number of levels in the forward sweep, transfers and terminal scans.
+For profiles, identical reached addresses need only one reached row
+representative. For transfers, the two possible row classes per
+address likewise introduce a constant factor. Per level the remaining
+work for flags, representatives and forest traversals is $O(1+c_H)$.
+There are $O(1+c_H)$ output directions over all levels by the same
+width bound. To recover one, follow its links and mark the last step
+in each child encountered. Copy only the supports of those last steps
+and the direct pairs, clearing the marks on the visited children.
+The list and decoded support have the same size, so this costs
+$O(1+L_H)$ per direction.
+
+The membership lists have total size $O(mk)$ by the depth bound,
+and all child lists together cost $O(m)$ since there are $O(m)$
+shells. Thus the work in the short regime is
+\[
+ O\left(\sum_H \bigl(a_H+(k+1)(1+c_H)\bigr)+mk\right)=O(mr),
+\]
+using $|J|\le r/2$, $D_H<2k+1$ and $k^2\le r$.
+
+In the costed program the sweeps and the final scans in \code{serveM}
+share a numerical directory. With sufficient buffer space, preparing
+it for $u$ listed arcs costs at most $18+4900u$ units. Each probe
+returns the specified entry at cost at most $686$ by
+\code{Panel.materialize\_spec} and \code{Panel.probe\_le}.
+The cost is included by \code{Panel.schedule}. The assembled bound
+in \code{UnitWall.stock\_spec} is $3\cdot10^{12}mr$ for all shell
+tables in a short phase with $k\ge2$.
+
+\subsection{The fixed table at the root}
+
+Apply the record construction to the maximal shells and direct pairs
+at $R$, now with $D=\ell$. Replace $o,*$ by the available singleton
+positions of level zero. There is no inherited entrance. The table
+has at most $5m$ records, at most $5|J|\le5r/2$ on the basic side.
+Begin with the empty principal minor. An extension appends two unused
+singleton positions and $\ell$ unused whole records, requiring the
+enlarged minor to be nonsingular.
+
+\begin{lemma}[Replacement at the root]\label{lem:refresh}
+After $t$ successful extensions, let $P$ be the decoded set of
+input pairs and $\Sigma\subseteq S$ the selected singleton positions.
+Then $|P|=t\ell$, $|\Sigma|=2t$, and
+\[
+                  V(J\triangle P)\ \sqcup\ (S\setminus\Sigma)
+\]
+is a basis with $t$ more pairs than at phase entry. If no extension
+exists, no augmentation of length $\ell$ remains at $J\triangle P$.
+\end{lemma}
+\begin{proof}
+The repeated-row and forced-entry arguments of
+Lemma~\ref{lem:shell-prefix} still apply with the singleton positions
+in place of $o,*$. Thus the used maximal shells contribute prefixes
+with genuine terminal exits, and the decoded size equals the number
+$t\ell$ of records. The singleton count is $2t$ by construction.
+
+On the original support consisting of $V(P)$ and $\Sigma$, with $T$
+added, Lemma~\ref{lem:one-crossing} makes every nonzero term tight
+with one crossing per shell. Hence the contracted Pfaffian, up to
+nonzero factors, is the full Pfaffian on this support. The expanded
+record minor after removing forced entries uses exactly that
+contraction, with a nonzero rescaling of each terminal vector. Its
+nonsingularity therefore proves the stated basis exchange by the
+Schur complement on $T$. Counting columns gives
+$2|J\triangle P|+|S|-2t=r$, so $J\triangle P$ is tight from $J$.
+
+Conversely suppose a length-$\ell$ augmentation from $J\triangle P$
+leads to $U$. By Lemma~\ref{lem:residual}, $U$ is tight from $J$ and
+$J\triangle U$ adds $\ell$ new pairs to $P$. By
+Lemma~\ref{lem:tightspan} applied to the current completion, $V(U)$
+can be completed from $S\setminus\Sigma$, omitting exactly two more
+singletons. The enlarged support therefore has a nonzero contracted
+Pfaffian. Retain every unchanged block. For each growing maximal
+shell choose a stored exposure at its new size preserving success,
+one shell at a time by multilinearity. Keep the old prefix and append
+the missing steps ending in this new record. Forced expansion removes
+the old terminal exit. Together with the new direct records and the
+two new singleton positions, this gives the required extension.
+\end{proof}
+
+The nested objects in this search are the record sets. The actual
+supports need not be nested. Only the last decoded exchange is applied
+to the ordinary dictionary.
+
+\section{A single sweep of the root table}\label{sec:root}
+
+Fix a short length $\ell=2k+1$, $k\ge 2$, with $\ell^2<r$. At the root we test
+extensions of a growing minor of a \emph{fixed} alternating matrix
+$M$. A successful test changes many numerical coefficients. Two
+facts make a single sweep possible. Dependence of a pair of
+directions survives an update, and the order of the pivot rows
+preserves the zero prefixes already scanned in each column.
+
+\subsection{From records to rectangular matrices}
+
+Use the records of Section~\ref{sec:shell}, including the placeholder
+at a missing intermediate step. Write $g$ for the level of a slot
+and put $\tau_a=g(a^+)-1$ for a record $a$. Its slots have levels
+\[
+     g(a^-)=\ell-\tau_a,\qquad g(a^+)=\tau_a+1.
+\]
+They have the same side bit $b$, with $1$ denoting the basic side.
+Direct records keep the bit of their pair. For a child block with
+tip bit $\eta$, a record at zero-based
+offset $u$ (step $u+1$) has bit $1$ precisely when $u\bmod 2=\eta$.
+Indeed the first entrance has the bud's side, opposite the tip,
+and the side alternates with the step by~\eqref{eq:shell-count}.
+Use this convention also at a gap.
+The singleton slots have level $0$ and bit $1$. Each nonzero entry
+of $M$ joins complementary levels (sum $\ell$) and opposite bits.
+This holds for the links between consecutive records as well as for
+the exterior contacts. Both properties persist under taking the
+Schur complement of a nonsingular principal submatrix. Indeed, after
+grouping by level, only blocks from a level to its complement can be
+nonzero. On a nonsingular restriction the paired blocks are square
+and invertible, and inversion preserves this pattern. The same
+argument applies to the side bits.
+
+Keep records for which $g+b$ is odd on both slots. Contacts preserve
+the parity of $g+b$, and the two slots of a record have the same
+parity. An invertible restriction on whole records and singletons must
+therefore be invertible on its even part. That part has no singletons.
+If it had $v>0$ records, its total level would be $(\ell+1)v$.
+Summing the $2v$ level equalities in a nonzero determinant term
+counts each slot twice and gives total level $\ell v$, a contradiction. This proves
+that discarding the even part loses no extension, also after earlier
+successes.
+
+Define the depth of a record to be the smaller of its two levels.
+Form ordered lists $B_0,\ldots,B_{k+1}$ as follows.
+\begin{itemize}
+\item $B_0$ lists the singleton sources $S$ at phase entry. Removing
+a source later clears a bit and leaves its position in the list.
+\item For $1\le i\le k$, $B_i$ has one position per retained record
+of depth $i$. Its lower slot is used as a row at level $i$ and its
+upper slot as a column at level $\ell+1-i$.
+\item $B_{k+1}$ has two consecutive positions for the two slots of
+each central record, both of level $k+1$. They form one query.
+\end{itemize}
+List sources by singleton index. List the maximal shells by least
+vertex identifier, followed by the direct pairs in index order.
+Within a block order by offset and then by position in the stored
+list. Preserve this order when distributing records by depth and
+use the fixed slot order within a central pair.
+For $0\le i\le k$, let $A_i$ have
+rows $B_i$ and columns $B_{i+1}$. Read the entries of $M$ at the
+indicated row and column slots, of levels $i$ and $\ell-i$.
+Thus a position of $B_i$ for $1\le i\le k$ indexes a column
+of $A_{i-1}$ and a row of $A_i$, representing the two different slots
+of one record. After commitments use the residual entries in the
+same positions.
+
+\begin{lemma}\label{lem:stack-minors}
+An extension by $\ell$ records and two unused sources with nonsingular
+residual minor exists if and only if there are pairs $I_i$ of distinct
+positions in $B_i$, with $I_0$ unused and $I_{k+1}$ a central query,
+such that
+\begin{equation}\label{eq:striptest}
+          \det A_i[I_i,I_{i+1}]\ne0\qquad(0\le i\le k).
+\end{equation}
+Committing these pairs deletes the two sources and performs the
+rank-two Schur update on every rectangle.
+\end{lemma}
+\begin{proof}
+In a nonsingular restriction the level multiplicities $n_j$ satisfy
+$n_j=n_{\ell-j}$. The record pairing also gives
+$n_j=n_{\ell+1-j}$ for $1\le j\le\ell$. Hence
+$n_j=n_{\ell-j}=n_{j+1}$ for $0\le j<\ell$.
+Since $n_0=2$, every multiplicity is two. This forces two records at each depth $1,\ldots,k$
+and one at depth $k+1$. Conversely, such a choice uses each of its
+records in full. After permutation, each complementary pair of levels
+contributes a block of the form
+$\left(\begin{smallmatrix}0&D\\-D^{\mathsf T}&0\end{smallmatrix}\right)$,
+where $D=A_i[I_i,I_{i+1}]$. Its determinant is $(\det D)^2$.
+Eliminating this block changes only its own rectangle and its
+transpose. The new rectangle is
+\begin{equation}\label{eq:root-schur}
+ A'_i=A_i-A_i[:,I_{i+1}]\,D^{-1}A_i[I_i,:].
+\end{equation}
+The restriction on the cumulative set stays nonsingular by the
+Schur determinant identity. Rows and columns of previously used
+slots are zero in the residual representation, so a repeated slot
+cannot pass the test.
+\end{proof}
+
+By Lemma~\ref{lem:refresh}, a success in~\eqref{eq:striptest}
+produces a tight endpoint with one more pair. Conversely, a length-$\ell$ augmentation
+at the current endpoint supplies an enlarged minor by that lemma.
+For each block whose size increases, the old records are kept, an
+arbitrary allowed record fills each intervening step, and a basis
+witness is chosen at the new last step. Forced expansion removes
+the old exit even when its witness changes completely. Hence the
+Schur complement tests precisely the added positions. The new
+endpoint in original pair labels may be farther than $\ell$ from
+its predecessor.
+
+\subsection{Comparisons and permanent classes}
+
+To analyze all comparisons at once, start with the vector space
+$F^{B_0}$ and assign to source $u$ its coordinate vector if unused,
+and zero otherwise. At step $i$ extend the current field by the
+indeterminates $(X_{iu})_{u\in B_i}$. If $v_u$ are the vectors at
+depth $i$, assign to the position of column $c$ of $A_i$ the vector
+\[
+                    V(c)=\sum_{u\in B_i} X_{iu} c_u v_u .
+\]
+All columns of the same panel use the \emph{same} indeterminates.
+Use the same fields for every state of the sweep, recomputing the
+vectors conceptually from the residual matrices. The program does
+all its arithmetic in $F$.
+
+Call a position live if its vector is nonzero. For any two columns
+$c,d$, the coefficient of $X_{iu}X_{iv}$, $u<v$, in
+$V(c)\wedge V(d)$ is $(c_ud_v-c_vd_u)v_u\wedge v_v$.
+Consequently
+\begin{align}
+ V(c)\ne0
+   &\iff \exists u\quad c_u\ne0,\quad v_u\ne0, \label{eq:root-live}\\
+ V(c)\wedge V(d)\ne0
+   &\iff \exists u,v\quad c_ud_v-c_vd_u\ne0,\quad
+                      v_u\wedge v_v\ne0. \label{eq:root-ray}
+\end{align}
+Distinct unordered pairs have distinct monomials, also in
+characteristic two. The same two indices chosen on the right of
+\eqref{eq:root-ray} are the column indices in the next test down.
+At the sources, independence means two distinct unused indices.
+Thus a central query is independent exactly when it can be completed
+to a sequence satisfying~\eqref{eq:striptest}.
+
+\paragraph{Recursive comparison.}
+Maintain an array of colors at each depth, initially the position
+indices. Equal colors certify zero exterior product. To test a
+central query first reject any dead endpoint or two equal colors.
+For two live positions of distinct colors at any depth proceed as
+follows.
+\begin{enumerate}
+\item At the sources return success with the two indices.
+\item At depth $i+1$ copy the two columns of $A_i$ and list its live
+rows in order, once. Apply Lemma~\ref{lem:cursor} to these rows
+with the colors of $B_i$. If the rule has no candidate, return
+failure.
+\item Compare the proposed live rows of distinct colors recursively
+at depth $i$. A success returns the current indices and the entire
+answer from below. On failure, keep all changes at lower depths,
+merge the colors of the two proposed rows in $B_i$, and repeat
+step 2 on the saved columns and list.
+\end{enumerate}
+A comparison changes colors only at strictly lower depths. In
+particular, the merge in step 3 is made by the caller. For a failed
+comparison of two live central positions, the outer loop can assign
+the first color to the second position in a single write, since the
+central queries are disjoint.
+
+For correctness, fix the numerical state. By induction, a failed
+descent certifies proportionality of two \emph{nonzero} vectors.
+Within each of their colors every other nonzero vector is therefore
+on the same line. Zero vectors cause no difficulty since they never
+serve as the two representatives being compared. The merge is valid
+and strictly reduces the number of colors at this depth. If there
+is no candidate, every nonzero two-row minor uses a dead row or
+two rows of the same color, by Lemma~\ref{lem:cursor}. Equation
+\eqref{eq:root-ray} then excludes independence. Conversely a
+returned sequence witnesses independence by the same equation.
+
+\paragraph{Implementing the retries.}
+Keep the first nonzero row $\alpha$ and its first independent row
+$\gamma$ fixed. Only the first nonzero row $\beta$ of color different
+from $\alpha$ can change. Restart its scan \emph{at} the previous
+hit, since earlier misses persist under merging. Every proposed
+pair uses the current color of $\alpha$, including the case
+$(\beta,\gamma)$, where $\gamma$ has that color.
+Use a local bit array on the original colors of this call. Mark
+the color of $\alpha$ initially and represent all marked colors
+by a single name, initially this color. On failure read the
+effective color of the first proposed row, mark the two original
+colors and use the value read as the new common name. This gives
+the merged colors in constant time per retry. On either return
+materialize them by one pass through the rows.
+
+\begin{lemma}\label{lem:root-survive}
+After a success, at each level every live position was live before
+the update and was independent of each of the two consumed positions
+separately. Every pair independent after the update was independent
+before it.
+\end{lemma}
+\begin{proof}
+At the sources all three assertions follow from deletion. Assume
+them for the input rows of one panel. Write $V$ and $V'$ for its
+vector constructions with the old and the new row vectors, respectively. Let $e,f$ be the consumed rows
+and $p,q$ the two selected columns. Write
+$[c,d]_{uv}=c_ud_v-c_vd_u$. On row $u$ the update of any column is
+\[
+      c'_u=c_u-\lambda_u c_e-\mu_u c_f,\qquad
+      (\lambda_u,\mu_u)=(p_u,q_u)
+          \begin{pmatrix}p_e&q_e\\p_f&q_f\end{pmatrix}^{-1}.
+\]
+If $V(c)=0$, the three old entries $c_u,c_e,c_f$ vanish for any
+surviving row $u$. Indeed $u$ was live by induction, and $e,f$
+were live by selection. Equation~\eqref{eq:root-live} applied before
+and after the update now gives $V'(c')=0$.
+
+Suppose $V(c)$ and $V(d)$ were
+dependent. For any rows $u,v$ independent after the update, the old rows
+$u,v,e,f$ were pairwise independent in their formal directions.
+Indeed $e,f$ passed the recursive test, and the other five comparisons
+follow from the induction hypothesis. Thus all six numerical minors
+of $c,d$ on these rows were zero by \eqref{eq:root-ray}.
+Recombining the rows preserves rank at most one, so
+$[c',d']_{uv}=0$. This holds for every pair of rows independent in
+the updated state. Hence $V'(c')\wedge V'(d')=0$ by~\eqref{eq:root-ray}.
+
+Finally suppose $V(c)$ was dependent with $V(p)$. For any surviving
+row $u$, the same reasoning on $u,e,f$ gives rank at most one for
+$c,p$. As $(p_e,p_f)\ne0$, the restriction of $c$ is a multiple of
+$p$ there. The update kills $p$ and hence $c'_u=0$. Thus
+$V'(c')=0$ by~\eqref{eq:root-live}. The same argument for $q$
+proves the remaining assertion one level higher.
+\end{proof}
+
+Consequently all merges remain valid, including merges just made
+on the successful descent. Every surviving row has a different
+color from each pivot row immediately before the pivot. These are
+the colors used when its panel chose the pivot rows, since the
+final recursive call can change only lower levels. Thus the
+zero-prefix conclusion of Lemma~\ref{lem:cursor} applies to
+\eqref{eq:root-schur}.
+
+\paragraph{Liveness and the outer loop.}
+For each column store its first nonzero entry on a live row as
+a row index, or store an end marker. By~\eqref{eq:root-live} this
+index is present exactly when the corresponding position one level
+up is live.
+Compute the indices from the sources upward, both on entry and
+after each commitment. On a refresh start at the previous stopping
+row itself and advance past dead rows and zeros. Earlier dead rows
+stay dead by Lemma~\ref{lem:root-survive}, and earlier zeros on
+surviving rows remain zero by prefix preservation. An end marker
+therefore remains valid forever.
+
+Visit each central pair once. On a failed test keep the merges and
+continue. On success save the returned indices, perform
+\eqref{eq:root-schur} on all levels, clear the two source bits,
+refresh the pointers, and continue with the next pair.
+Lemma~\ref{lem:root-survive} rules out later success on any failed
+pair. The two columns of a successful pair are zero after the update.
+Thus the final residual admits no extension. By Lemmas~\ref{lem:stack-minors}
+and~\ref{lem:refresh}, no length-$\ell$ gain remains. The decoded
+endpoint is tight, so Lemma~\ref{lem:residual} excludes all shorter
+gains as well.
+
+\subsection{Cost of the sweep and reconstruction}
+
+Put $w_i=|B_i|$ and let $t$ be the number of successes. Every success
+uses two new positions in every list. In particular,
+\[
+                   2t\le w_i\quad(0\le i\le k+1),
+                 \qquad 2t\le |S|\le r.
+\]
+By Lemma~\ref{lem:shell-width}, there are at most $5m$
+records and at most $5|J|$ basic records. Including both slots and
+the singleton positions gives at most $6r$ basic and $5N$ nonbasic
+slots. For $0\le i\le k$ let $b_i,c_i$ count the basic and nonbasic
+slots in the two levels $i,\ell-i$. The parity test puts rows and
+columns on opposite sides, so $w_iw_{i+1}\le b_ic_i$ and
+$w_{i+1}\le b_i+c_i$. The level pairs are disjoint. It follows that
+\begin{equation}\label{eq:area-root}
+ \sum_{i=0}^{k} w_i w_{i+1}\le 30Nr,\qquad
+ 2w_0+\sum_{i=0}^{k}2w_{i+1}(5w_i+1)\le324Nr .
+\end{equation}
+In the second inequality we used $w_0\le r$ and
+$\sum_i w_{i+1}\le 6r+5N$. This includes the column overhead for
+empty rectangles. Build the lists by scanning at most $\ell$ step
+headers per block, emitting the record identifiers in order, then
+using stable depth buckets. A private contact tests two block and
+step identifiers. Each numerical contact uses at most two
+coordinates from each incident vector, hence at most four entries
+of the frozen table. Section~\ref{sec:phasecost} gives the
+constant-time test for the level mask. Thus construction takes
+$O(Nr)$ work.
+
+\paragraph{Counting accesses.}
+Consider a panel of size $a\times c$. In a single comparison the
+column copies, live-row list and color passes cost $O(a+1)$
+local visits. The $\beta$ scan advances at most $a$ times,
+and at most $a$ failed descents are possible, each removing a
+distinct color from the current partition. The other two scans
+run just once. This gives $O(a+1)$ visits including all retries,
+excluding the work done by the recursive calls.
+
+There are at most $c$ failed comparisons called from above over
+the entire sweep, since each causes a permanent merge among the
+$c$ positions. At most $t$ comparisons succeed, since a success
+propagates immediately to the top. At the top itself the disjoint
+queries give at most $c/2$ calls altogether. This charges the work
+separately at each level and gives $O(c(a+1))$ local visits.
+The liveness pointers advance at most $ac$ times overall and stop
+at most $(1+t)c$ times. Copying the two pivot rows and columns
+costs $O((a+c)t)$ reads. Since $2t\le\min(a,c)$, all these
+bounds sum to $O(Nr)$ by~\eqref{eq:area-root}. Initializing the
+source array, returning the source answers and visiting the
+$k+1$ panel headers on each refresh cost an additional
+$O(r+(k+1)(1+t))=O(Nr)$.
+
+\paragraph{Deferred updates.}
+Read both pivot columns and rows of the current panel, including
+earlier pending corrections, before changing it. Append the two
+outer products from the factors
+$-A_i[:,I_{i+1}]D^{-1}$ and $A_i[I_i,:]$ to the pending list.
+Use the batches of sizes $1,2,\ldots$ in~\eqref{eq:triangular}.
+An entry read adds the two scalar corrections for each pending
+success. On filling a batch of size $b$, multiply the concatenated
+factors, add the product to the stored panel, and clear that batch.
+Since $b(b+1)/2\le t$, the inner dimension satisfies
+\[
+             (2b)^2\le 8t\le4\min(a,c,r).
+\]
+By Lemma~\ref{lem:rect} with size parameter $4r$, the product costs
+$O_{F,\delta}(r^\delta ac)$, since $(a+c)(2b)^2\le8ac$.
+There is no need to finish a partial batch. When $t=0$ there are
+no products. Both the probe multiplier and the number of products
+per panel are $O(\sqrt{1+t})$. The resulting sweep cost is
+$O_{F,\delta}(Nr^{1+\delta}\sqrt{1+t})$.
+
+\paragraph{Reading the result.}
+Read the entrance slots of all saved paths, marking their block
+and offset pairs in a bitmap. Keep an entrance exactly when the
+next offset of its block is unmarked. Prefix expansion guarantees
+that the retained record in each used block is genuine. Take the
+union of the associated supports, toggle it in $J$ and read the
+remaining singleton mask. There are $O((k+1)t)$ path positions.
+Even allowing a descent of $k+1$ levels per position or source
+read, copying $\ell$ identifiers per entrance and initializing
+a bitmap indexed by registration round, representative and offset
+(or direct pair index and offset), this costs
+$O((k+1)^2(m+r+t))=O(Nr)$ since $\ell^2<r$.
+
+\section{Implementing the search and bounding a phase}\label{sec:phasecost}
+
+\subsection{Scanning and maintaining the forest}
+
+We detail the costs behind $\mathcal S(\theta)$, including a miss.
+Allocate names for the $N$ input endpoints, $r$ singleton positions
+and $N+r+1$ auxiliary pairs. Thus $W=N+r+2(N+r+1)=O(m)$ names
+suffice. Give the names consecutive integer identifiers.
+Initially count each undiscovered endpoint as its own block.
+Each discovery coalesces two previously undiscovered input
+endpoints. Each ordinary blossom coalesces at least two old blocks
+containing input endpoints. The number of blocks meeting the original
+pair labels therefore decreases at every change, so there are at
+most $N$ insertions.
+
+\paragraph{Queue sizes.}
+Let $E,O$ count all positions ever appended to even and odd lists
+$V_i$, respectively. A pool initially contains the roots and input
+endpoints, of which $2|J|+|S|=r$ are basic and $N-2|J|$ are nonbasic.
+An insertion exchanges a pending entrance for a bud on the same
+side. The new tip is excluded. Appended names are distinct, and
+they all stay in the pool because only a still unscanned entrance
+is exchanged out. Even levels are basic and odd ones nonbasic by
+the search rules. Consequently $E\le r$ and $O\le N$.
+
+Place the basic endpoints first. In an odd
+\textsc{Grow} scan only a basic endpoint can qualify, so the first
+$r$ positions suffice. Even scans may examine the entire input. An upper position and a lower position
+in \textsc{Join} meet only in the round determined by the sum of their
+levels. Indeed the larger level selects the outer list, and the
+two levels of a tested pair are distinct since the sum is odd.
+Thus there are at most
+\[
+                         EN+Or+EO\le 3Nr
+\]
+pair tests. The lists only grow, so their final sizes bound all
+prefixes observed before an early return. The overhead per round,
+including list guards and the snapshot below, is $O(W)$ since each
+upper level occurs just once in that round. Growing a full queue
+of size $u$ to $2u+1$ cells pays linear total initialization and
+copying cost by the geometric sum. Since $\theta\le r$, the total
+round overhead is $O(Nr)$.
+
+\paragraph{Projected paths.}
+Store a block directory, flags for discovery, labeling and retirement,
+and the predecessor of each pending entrance. For each label store
+its root, projected path of input endpoints and level. A discovery appends
+$g\bar g$ to the predecessor's projection for the new lower label.
+In an immediate insertion append $\bar g g$ for the retiring label.
+The projected path has twice the level in endpoints. Splicing an
+auxiliary pair leaves it unchanged. On a turn about an entrance $z$,
+discard the first $2a(\rho(z))+\mathbf 1_{\{z\ {\rm input}\}}$
+positions on that arm, reverse the remainder, append it to the
+opposite projected path and finally append $z$ if it is an input endpoint. The
+predecessor prefix property proves this formula. Form the new paths
+before overwriting any old entries. Both arm levels sum to $2i+1$
+in round $i$, so the work per new label is $O(r)$.
+
+\paragraph{Finding the last common block.}
+Name each discovered nonsingleton block by its unique pending
+entrance. Let $B(x)$ be the block name and $P_x=\rho(B(x))$,
+using the root itself for both values at a root. While the blocks
+differ, replace $y$ by $P_y$ if $P_x\prec P_y$ or
+$B(P_x)=B(x)$, and otherwise replace $x$ by $P_x$. Push the old
+block name onto the corresponding stack.
+
+Let $c,c'$ be the two exits of the actual last common block,
+as in Section~\ref{sec:hi}. The suffixes after them use disjoint
+block sets. A jump from a nonempty suffix goes to the label just
+before its last block, by the predecessor prefix property. The
+parent is outside that block and ranks at least as high as the
+corresponding exit, since ranks do not decrease along the
+successive predecessor steps away from the root.
+
+To verify the stopping rule, suppose first that $y$ has reached
+$c'$ and $x$ has a nonempty suffix. The predecessor of the common
+block ranks no higher than either exit, so $P_y\preceq c\preceq P_x$.
+Also $B(P_x)\ne B(x)$, forcing the jump on $x$. If $x$ has reached
+$c$, then $P_x\preceq c'\preceq P_y$. In case of equality $P_x=c'$
+is in the common block. Hence the rule jumps on $y$ in this case
+as well as in the strict case. No jump can pass the common block.
+The stacks now list precisely the pending entrances that acquire
+labels on the two suffixes. No label is revoked, so there are at
+most $W$ jumps over the whole search.
+
+\paragraph{Order and unions.}
+Only roots, list entries and predecessors of pending names
+need order comparisons. Give the roots initial timestamps in the
+prescribed order. A new pending name gets its predecessor from a
+scanned name on discovery, or from the old predecessor of the
+retiring entrance on insertion. The new tip only redirects
+predecessors inside the new boundary, where the affected entrances
+immediately acquire labels. Thus the new tip itself needs no
+timestamp for subsequent comparisons. Conceptually inserting it
+immediately after its anchor preserves all comparisons among old
+labels. Within the incoming batch, every predecessor equal to the
+anchor is replaced by the tip of the same level. This preserves
+the preorder of the predecessor keys, ties included.
+
+In \textsc{Join} use the old keys (level, timestamp) to sort
+the two stacks of arrivals stably in descending predecessor order,
+putting retired names first on a tie. In \textsc{Grow} retain
+the prescribed discovery order. Give the arrivals consecutive fresh stamps and append the
+nonretired ones to their lists. Mark the high arm and the
+involved blocks in two temporary bit arrays, clearing only the
+locations just written. Perform the numerical edit below using
+the old block names. For each union keep a separate logical name
+at the physical representative and move members of the smaller
+physical set to the larger, updating their representative pointers.
+The size of a member's set at least doubles every time it moves.
+The batches have total length at most $W$. Sorting each batch by
+stable mergesort and summing the movement bound over the names costs
+$O(W\log_2(2W))$ in total. This is where the input width enters.
+Since $r\le N=2m$, we have $W\le 12m+2\le 14m$. For every $h$
+satisfying \eqref{eq:fit},
+\begin{equation}\label{eq:widthcost}
+ W\log_2(2W)\le 14m\log_2(32m)\le 14m(6+2h)r.
+\end{equation}
+Thus the total is $O(Nr(1+h))$ with an absolute constant.
+All path copies together take $O(Nr)$ since a name acquires a
+label only once.
+
+\subsection{Numerical changes and the history of cuts}
+
+\paragraph{The two entrances.}
+For an ordinary insertion the anchor satisfies $c=c'$. The high
+suffix is nonempty. If the low suffix were empty we would have
+$y=c$, so the inside labeled vertex $x$ would touch $c$. The
+predecessor rule of Section~\ref{sec:hi} forces every such inside
+neighbor to be unlabeled, a contradiction. Thus the first
+entrances $g,g'$ of the two suffixes are distinct, both adjacent
+to $c$, both pending, and both on the bud side. They are the only
+inside neighbors of $c$. For an immediate insertion take the two
+fresh endpoints as $g,g'$. Log their names, the bud $b$, the tip
+$t$ and the side of the tip.
+
+\paragraph{Forward numerical edit.}
+In~\eqref{eq:hi-insert} the factor restricted to the bud side
+is supported on $\{g,g'\}$. On the opposite side its counterpart
+is supported on the outside neighbors of $g$. To find those
+neighbors, maintain two lists, one per side, beginning with the
+roots and original endpoints of that side. Append each new bud
+to its list and leave retired names in place. Scan the opposite
+list and test adjacency to $g$ and exclusion from the marked
+blocks. An earlier tip and all its neighbors are in one old block,
+and the boundary takes whole blocks. Thus an earlier tip cannot
+be an outside neighbor of $g$. It is also absent from the two
+inside entrances. It follows inductively that the old tips keep
+all their entries, including zeros at future auxiliary names.
+
+For each neighbor found and for the new tip itself, form all
+three entries against $b,g,g'$ in row--column order. Compute the
+entire list from the old table, then commit all its entries,
+including zeros. This realizes~\eqref{eq:hi-insert} exactly.
+To bound the scan lengths, count the unlabeled pool positions on
+each side. Both $g$ and $g'$ cease to be free, and at most the
+single bud becomes free on the same side. The free count never
+increases at any other operation. Thus at most $r$ basic and $N$
+nonbasic buds are created. The final lists have lengths at most
+$2r$ and $2N$, and scanning opposite lists takes at most
+$(2r)N+(2N)r=4Nr$ visits in total.
+
+\paragraph{Storage.}
+The search needs indexed access to its edits. To realize this
+operation in two available buffers, use a direct address $Wi+j$ for
+key $(i,j)$ in the first and a packed log of writes in the second. A write appends the key and value and sets its
+address entry to the new log index. At search entry set only the
+log length to zero. A read accepts a pointer only if it is in the
+current log prefix and the record there has the requested key.
+Otherwise it reads the original dictionary with the basis and
+singleton masks, returning zero outside its domain. A key with
+no writes cannot occur in the prefix, and a written key points
+to its last write. This permits arbitrary old buffer contents
+without a $W^2$ clearing pass. Each access has bounded cost.
+
+\paragraph{Completed rounds.}
+At the end of each completed round $i$ store a page. For every
+vertex store the name of its maximal registered cut, leaving the
+owner undefined when there is no such cut. In a current blossom
+this owner is the bud for all members except the bud itself.
+Store also the most recent registration round of each current
+blossom. A backwards scan of the identifiers, prepending each
+owned vertex to its bucket, gives increasing membership lists
+in $O(W)$ work. The page consists of copies of these data, so
+later changes to representatives leave it intact.
+
+A short hit in round $k$ has $k$ completed pages. Give every
+vertex the same defined owner on a conceptual page $k$ for the
+root. Once two vertices have equal defined owners, they continue
+to do so because cuts grow by inclusion. Thus the first such
+page $i$ gives $D_{H(x,y)}=2i+1$, including the case of a cut
+first formed in the unfinished round. For equality in
+\eqref{eq:hi-slack} require $f_x+f_y=2i+1$ with $0\le i\le k$,
+equal defined owners on page $i$ and, if $i>0$, no equal defined
+owners on page $i-1$. The test uses a bounded number of reads.
+
+A proper cut appears on a completed page precisely when its parent
+has strictly greater time. Indeed it appears from its registration
+round up to but excluding the round of the first strict enlargement.
+To emit each shell once, emit the bucket with name $b$ on page
+$i<k$ only when its stored registration round is $i$. Name the
+shell by $(i,b)$, even when a larger blossom later inherits $b$.
+Its members are retrievable by a single bucket lookup and membership
+is a single owner test. For any vertex, the freshly emitted owners
+observed on successive pages are its chain of shells in increasing
+inclusion order. The parent of a shell is the next such owner of
+its first member, or $R$ if absent. The first owner of an input
+endpoint identifies its direct block. Distinct equal-size shells
+are disjoint, so their increasing lists compare by their minima.
+Two stable bucket passes on minimum identifier and size suffice
+to order the shells. There are $O(W)$ shells. Even scanning all
+$k$ pages for each member occurrence to identify the direct pairs
+costs $O(W(k+1)^2)=O(Nr)$ in the short regime.
+
+\paragraph{Reverse numerical edit.}
+Retain a logged auxiliary pair exactly when its owners differ on
+some completed page, treating two undefined owners as equal.
+This is equivalent to separation by a shell. For each retained
+tip, find the least shell containing it by scanning the pages in
+order. This shell separates it from its bud, since some shell
+does so. Deliver the tip's name to a bucket at its bud and to
+the buckets of all members of that least shell. Every vertex
+receives at most $k+1$ names. Apart from its own possible tip,
+each name comes from a shell through the vertex. These shells
+have pairwise distinct registration rounds and each separates
+only one auxiliary pair. Hence all tests and deliveries cost
+$O(W(k+1))$.
+
+Process the remaining pairs in reverse insertion order, skipping
+the retained pairs. In row--column order let $(u,v)$ be the
+current tip and bud, or the bud and tip. For current table $B$
+the edit is
+\[
+       B'_{ij}=B_{ij}-B_{iv}B_{uv}^{-1}B_{uj}.
+\]
+As before, form the list of changes before any writes. Use
+$b,g,g'$ on the bud side. On the other side use the current tip,
+the full opposite list and the bucket at $b$. For each name on
+that side form the three entries, including all newly created
+zeros. This also zeros the pivot row and column.
+
+To justify these lists, the pivot tip still touches only its
+bud and the two saved entrances. It had no contact with any
+later auxiliary pair, so elimination of those pairs cannot
+change its entries. In particular the pivot is still nonzero.
+On the opposite list only tips can be missing among the relevant
+names. A deleted tip is zero, and an older tip awaiting deletion
+cannot meet the current bud by the same order argument. A
+retained tip can see outside its least shell only at its own
+bud, even after previous deletions, by the cut property in
+Section~\ref{sec:hi}. Thus if it touches $b$ it has been
+delivered to the bucket at $b$. These lists cover the full
+Schur correction. The two opposite lists again cost $O(Nr)$
+visits in total and the tip and bucket additions cost
+$O(W(k+1))$. This completes the construction of the frozen
+matrix and its cut data.
+
+\begin{proposition}\label{prop:phasecost}
+Let $h\ge0$ be an integer satisfying \eqref{eq:fit}.
+Excluding restoration of the ordinary dictionary, a short phase of
+length $\ell=2k+1\ge5$ with $t$ gains costs
+\[
+ O_{F,\delta}\bigl(Nr(1+h+r^\delta\sqrt{1+t})\bigr).
+\]
+A long search costs $O(Nr(1+h))$, including a terminating miss.
+The constants are independent of $h$.
+\end{proposition}
+\begin{proof}
+For a short miss return the old dictionary. On a hit combine the
+search and reverse pass with the shell computation of
+Section~\ref{sec:shell} and the sweep of Section~\ref{sec:root}.
+For a long hit, mark the input pair identifiers on both projected
+paths, toggle each marked pair once and remove the two root
+singletons. This takes $O(m+r)$ additional work. Reading and emitting
+the dictionary arrays and the control tests fit in $O(Nr)$.
+
+The ordering and merging cost in \eqref{eq:widthcost} is incurred
+once per search, even when a short hit leads to several gains.
+In the formal accounting \code{UnitSearch.launch\_spec} bounds
+the charge of a search by $2250000(h+1)mr$.
+Write $C_\delta$ for a positive constant in the rectangular
+multiplication bound used by the program. The additional charge
+on a short hit in \code{UnitRoot.solveHit\_spec} is at most
+\[
+  3.1\cdot10^{12}mr+
+  \bigl(1.5\cdot10^{10}+40000 C_\delta(4r)^\delta\bigr)
+   mr\sqrt{1+t}.
+\]
+Restoration by Lemma~\ref{lem:restore} concerns $(\ell+1)t$ rows for
+the final short-phase endpoint, or $\ell+1$ for a single long gain.
+\end{proof}
+
+\section{Optimality and total cost}\label{sec:total}
+
+\subsection{The uncompressed program}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+We account for Algorithm~1 on $m$ input pairs with $N=2m$.
+We keep $h$ arbitrary subject to \eqref{eq:fit} until the last
+step, so all constants below are independent of $h$.
+
+\smallskip
+\noindent\emph{Correctness.}
+The initial completion is the identity basis.
+Proposition~\ref{prop:prefix} exhausts lengths one and three.
+If a shorter gain than five still existed, a shortest one would
+admit a completion by Lemma~\ref{lem:tightspan}. Thus the first
+two sweeps establish $\mathrm{Ready}_2(J)$.
+Since $2|J|+|S|=r$, the test $|S|<2$ certifies
+$|J|=\lfloor r/2\rfloor$. If $r-|S|<4$, then $|J|\le1$ and the
+inequality in Proposition~\ref{prop:prefix} gives $2\nu\le3|J|$.
+Integrality implies $\nu=|J|$. These two tests account for both
+early exits, including $r=1$.
+
+Suppose a short phase starts with $\mathrm{Ready}_k(J)$, $k\ge2$.
+A miss at horizon $k+1$ rules out all lengths below $2k+3$.
+On a hit the shortest length must be $\ell=2k+1$, since no
+shorter gain is available and each contact has length at most
+$2k+1$. Start Algorithm~2 with the empty minor, whose determinant
+is one. After $t$ successful extensions, Lemma~\ref{lem:refresh}
+gives a completed selection $U$ with $|U|-|J|=t$ and
+$d(J,U)=t\ell$. In particular $U$ is tight from the phase start
+even if the decoded supports changed during the sweep.
+Lemmas~\ref{lem:stack-minors} and~\ref{lem:root-survive} exclude
+every extension at the end of the sweep.
+
+By Lemma~\ref{lem:residual}, $\mathrm{Ready}_k(U)$ holds. If there
+were a gain of length $\ell$ from $U$, it would be shortest.
+Lemma~\ref{lem:tightspan} would complete it using the surviving
+singletons, contradicting Lemma~\ref{lem:refresh}. Thus the sweep
+also excludes length $\ell$. This argument applied to the empty
+minor shows that a hit gives at least one success. Since all lengths
+are odd, both branches establish $\mathrm{Ready}_{k+1}$.
+Lemma~\ref{lem:restore} gives the corresponding dictionary on a hit.
+
+In the long loop, each success is a shortest gain, so the shortest
+length cannot decrease by Lemma~\ref{lem:residual}.
+The horizon $\lfloor r/2\rfloor$ suffices because a shortest gain
+of length $\ell$ would exchange $\ell+1\le r$ rows. Thus a miss
+rules out every gain. At most $\lfloor r/2\rfloor$ successes are
+possible even from the empty selection, so the final miss fits the
+loop bound. Lemma~\ref{lem:compare} gives optimality. The dictionary
+always has one membership bit for each of the $m$ input pairs.
+Returning its mask therefore gives a solution on the original
+labels of this call, including when columns repeat.
+
+\smallskip
+\noindent\emph{Counting gains.}
+Let $\mathcal D$ consist of all short lengths visited after the
+two initial sweeps, including misses. For $\ell\in\mathcal D$, let
+$t_\ell$ be the number of successful extensions of the root minor.
+For long lengths $\ell$ let $t_\ell$ be the number of actual gains
+of that length. Only the final selection of a short phase is needed
+to count its gains. By Lemma~\ref{lem:residual} we may join its
+actual endpoints by a chain of exactly $t_\ell$ shortest gains,
+all of length $\ell$. These chains are witnesses for the analysis.
+They need never be constructed. For example, $t_5=2$ in
+Example~\ref{ex:path} requires just one restoration.
+
+Concatenate the chains in phase order and append the actual long
+gains. The deficit $u$ decreases by one at every step, so each
+positive value occurs at most once before a gain. Applying
+\eqref{eq:deficit} at those steps gives
+\begin{equation}\label{eq:harm}
+ \sum_{\ell\ge5}(\ell+1)t_\ell
+ \le r\sum_{u=1}^{\nu}\frac1u\le r(1+\log r).
+\end{equation}
+The sum is empty if $\nu=0$. By \eqref{eq:cutoff} there are
+$O(\sqrt r)$ short phases. At entry to the long loop the shortest
+length, if finite, is at least $2k_*+1\ge\sqrt r$. Hence
+\eqref{eq:deficit} bounds the remaining number of successes by
+$\sqrt r$. This also bounds the number of long searches up to the
+single final miss.
+
+\smallskip
+\noindent\emph{Summing the charges.}
+Each length in $\mathcal D$ occurs in exactly one phase. By
+$\sqrt{1+t}\le1+\sqrt t$, Cauchy--Schwarz and \eqref{eq:harm},
+\begin{align*}
+ \sum_{\ell\in\mathcal D}\sqrt{1+t_\ell}
+ &\le |\mathcal D|+
+ \left(\sum_{\ell\in\mathcal D}(\ell+1)t_\ell\right)^{1/2}
+ \left(\sum_{\ell\in\mathcal D}\frac1{\ell+1}\right)^{1/2}\\
+ &=O\bigl(\sqrt r(1+\log r)\bigr).
+\end{align*}
+This bounds the sum of the $\sqrt{1+t}$ terms in
+Proposition~\ref{prop:phasecost}, including misses. The additive
+$1+h$ term occurs only $O(\sqrt r)$ times across the two loops.
+A short hit restores the dictionary once for $(\ell+1)t_\ell$
+rows. Each long success restores it for $\ell+1$ rows. If $a_i$
+counts the rows of the $i$th such call, the sum of the multipliers
+in Lemma~\ref{lem:restore} is therefore
+\[
+ \sum_i(1+a_i/\sqrt r)
+ \le |\mathcal D|+\sqrt r+
+ \frac1{\sqrt r}\sum_{\ell\ge5}(\ell+1)t_\ell
+ =O\bigl(\sqrt r(1+\log r)\bigr).
+\]
+
+To relate these sums to the program, the two loops pass four arrays
+between calls. Each call decodes and emits the dictionary, including
+on a terminating search. If $c$ is the charge for a phase on the
+packed dictionary, the charge $c'$ including these conversions
+satisfies $c'+40\le2c$ by \code{UnitIteration.run\_spec}.
+The margin pays for the loop body and tests. Summing over the
+visited calls, \code{Phased.exe\_spec} bounds the two loops by
+twice the dictionary recurrence plus twenty, with identical output.
+Determining the cutoff costs $O(r)$. Combining the initial sweeps,
+the two loops and all restorations gives
+\begin{align}
+ c_{\rm core}
+ &\le C_{F,\delta}\bigl(Nr^{3/2+\delta}(1+\log r)
+                       +Nr^{3/2}(1+h)\bigr) \notag\\
+ &\le K N\bigl(r^{3/2+\varepsilon}+h r\sqrt r\bigr).\label{eq:corebound}
+\end{align}
+Here $\delta=\varepsilon/2$ and
+$1+\log r=O_\varepsilon(r^{\varepsilon/2})$ for $r\ge1$.
+The separation in the first line matters. Only one search is
+performed per short phase, irrespective of $t_\ell$. Thus the
+width term acquires neither the harmonic sum nor the exponent
+slack of rectangular multiplication.
+
+Set $m=n$ and $h=\lfloor(\log_2 n)/r\rfloor$ as in
+Section~\ref{sec:width}. Since $hr\le\lfloor\log_2 n\rfloor$ and
+$N=M$, \eqref{eq:corebound} gives \eqref{eq:any}. Alternatively,
+$r\sqrt r\le r^{3/2+\varepsilon}$ gives the factor $1+h$ with
+the same $K$. If $n\le 2^{br}$, then $h\le b$.
+The only preselected data in Algorithm~1 are the
+multiplication scheme and its fixed parameters. Every stopping
+decision is made by this one program.
+\end{proof}
+
+\subsection{Removing the width factor over finite fields}
+
+\begin{proof}[Proof of Theorem~\ref{thm:finite}]
+Fix the enumeration of $F$ used by Algorithm~3 and let $s=|F|$.
+The representative matrix has rank $r$. The replacement and
+lifting argument in Section~\ref{sec:width} proves that its optimal
+value is the original one and that the lifted mask has length $n$.
+By \eqref{eq:size}, the reduced width satisfies \eqref{eq:fit}
+with $h=s$, regardless of the original width. Consequently
+\eqref{eq:corebound} and the explicit reduction cost give
+\[
+ c_{\rm finite}\le (128+175s)Mr+K(1+s)Nr^{3/2+\varepsilon}
+ \le \bigl(128+175s+K(1+s)\bigr) M r^{3/2+\varepsilon}.
+\]
+Here $N\le M$ and $r\ge1$. The field enumeration and the tensor are
+fixed independently of the input dimensions. This proves
+\eqref{eq:finite} for every admissible input.
+\end{proof}
+
+\section{Formal statement and reproducibility}\label{sec:lean}
+
+The two statements in the \href{\repo}{companion Lean~4 project}
+use the same semantics. For $(z,c)=\mathsf{run}_A(p,())$,
+\filelink{UMP/UnitModel.lean\#L298}{Solves}$(p,A,D,\varepsilon)$
+means that $z$ has length $n$, its true positions form an optimal
+selection, and $c\le D(2n)r^{3/2+\varepsilon}$. Thus the mask and
+the charge refer to a single execution. The predicate
+$\mathrm{Admissible}(A)$ means $0<r$ and $\operatorname{rank} A=r$.
+
+\paragraph{Arbitrary fields.}
+Theorem~\ref{thm:main} is
+\filelink{UMP/UnitDeterministic.lean\#L118}{UMP.any\_field\_core}.
+Given a field with decidable equality and $\varepsilon>0$, it
+establishes \filelink{UMP/UnitWidth.lean\#L58}{AnyFieldSpec} by
+choosing $p$ and $K>0$ before the dimensions. For every admissible
+input the specification requires
+\code{Solves} with $D=K(1+\lfloor(\log_2 n)/r\rfloor)$ and the
+separate bound \eqref{eq:any}. For every $b$ the same witnesses
+give \code{Solves} with $D=K(1+b)$ on $n\le 2^{br}$.
+The specialization \filelink{UMP/UnitDeterministic.lean\#L130}{UMP.real\_core}
+uses exact equality on $\mathbb R$.
+
+\paragraph{Fixed finite fields.}
+Theorem~\ref{thm:finite} is
+\filelink{UMP/UnitDeterministic.lean\#L135}{UMP.deterministic\_unit\_cost}.
+The corresponding statement \filelink{UMP/UnitModel.lean\#L304}{UnitCost.Target}
+adds a finite enumeration of $F$ and requires \code{Solves}
+with a single $D=K_F$ for all $r,n,A$. The two program definitions
+in \module{UnitProgram} are
+\begin{center}
+\begin{minipage}{.94\linewidth}\small
+\begin{verbatim}
+Complete.core R hq      = Prefix.resume R hq (Complete.more R hq)
+Complete.program L R hq = Split.wrap L (Complete.core R hq)
+\end{verbatim}
+\end{minipage}
+\end{center}
+Here \code{R} is a fixed coefficient tensor, \code{hq} proves $q\ge2$
+and \code{L} enumerates the field. Only the second program needs
+\code{L}. No table depending on the input dimensions is supplied.
+
+\paragraph{Correspondence with the proof.}
+The arguments above use signed minors and exterior products.
+The formal proof works directly with the program, its invariants
+and its evaluation rules. The following modules give entry points.
+Some local bounds in Section~\ref{sec:early} are sharper than the
+budgets used in the formalization.
+
+\begin{center}
+\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\linewidth}{@{}p{.36\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Argument & Lean modules\\
+\midrule
+Comparison and tightness & \module{Growth}, \module{HITightFace}, \module{HIStaticShell} \\
+Rectangular product & \module{Rect}, \module{RectSeed}, \module{RootSweepPrice} \\
+Representatives and input copy & \module{UnitSplitRows}, \module{UnitReindex}, \module{UnitDistinct} \\
+Lengths one and three & \module{UnitGreedy}, \module{UnitOneRun}, \module{UnitSecondRun}, \module{UnitPrefixUniform} \\
+Search and frozen data & \module{UnitLaunch}, \module{UnitUndoRun}, \module{UnitDeadline} \\
+Shell bases and recovery & \module{UnitServe}, \module{UnitPanelSchedule}, \module{UnitPostCost}\\
+Root and restoration & \module{UnitRootHit}, \module{UnitRestoreExchange}\\
+Summation and loops & \module{UnitLaterSum}, \module{UnitLaterBound}, \module{UnitStepLoops}\\
+Width and arithmetic bounds & \module{UnitLaterUniform}, \module{UnitWidth}\\
+The two programs & \module{UnitProgram}, \module{UnitDeterministic}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{The width term.}
+In \filelink{UMP/UnitLaterBound.lean\#L45}{UnitLater.width\_bound}
+the short rounds contribute at most $\lfloor\sqrt r\rfloor$
+width charges and the long loop at most $\lfloor\sqrt r\rfloor+1$.
+Relative to the budget for $h=0$, the additional charge is at most
+$2\,250\,000\,hmr$ per short round and $2\,300\,000\,hmr$ per long
+search, including the final miss. Since $\sqrt r+1\le2\sqrt r$,
+the sum is at most $7\,000\,000\,hmr\sqrt r$ before converting
+the dictionary recurrence to the program charge.
+The uniform estimate
+\filelink{UMP/UnitProgram.lean\#L38}{Complete.core\_uniform}
+then gives \eqref{eq:corebound} simultaneously for every $h$
+satisfying \eqref{eq:fit}. Finally
+\filelink{UMP/UnitWidth.lean\#L41}{widthIndex\_factor} uses
+$hr\le\lfloor\log_2 n\rfloor$ for the uncompressed input.
+
+\paragraph{The exact charge.}
+The stronger results
+\filelink{UMP/UnitDeterministic.lean\#L64}{Complete.core\_certified}
+and \filelink{UMP/UnitDeterministic.lean\#L98}{Complete.certified}
+also give itemized accounts, \code{Receipt.process} and
+\code{Receipt.bill}, respectively. Collapsing each account reproduces
+the output and the exact charge of its program. Splitting the list
+by any predicate on the kinds of entries partitions this total.
+
+The \filelink{UMP/UnitSparse.lean}{numerical table} used in the
+search has a separate realization with two reusable buffers.
+In the original dimensions put $W_0=2n+r+2(2n+r+1)$.
+Use $h=\lfloor(\log_2 n)/r\rfloor$ for Algorithm~1 on the original
+input and $h=|F|$ for Algorithm~3. An address array of length at
+least $W_0^2$ and a record array of length at least
+$(2\,250\,000(h+1)+600\,000)nr$ suffice. Arbitrary initial contents
+give the same output at no higher charge. These
+\filelink{UMP/UnitSpaceRound.lean}{capacities} concern only this
+realization. The main statements require only the input matrix.
+Space for the entire program, bit complexity and correctness of
+compilation to machine instructions are outside the statements.
+
+\paragraph{Independent checks.}
+Two declarations in the review file,
+\filelink{UnitCostReview.lean\#L59}{UnitCostReview.checkCore} and
+\filelink{UnitCostReview.lean\#L158}{UnitCostReview.checkAll},
+spell out independence, maximum cardinality, the cost inequalities
+and the buffer guarantees. The second check also gives a lower
+bound. If the directory costs $c_{\rm dir}$ and keeps $m$ pairs, then
+$c\ge c_{\rm dir}+3+m(6+35r)+26$. Thus the charge includes copying
+the representatives even though the inner program sees only
+the reduced matrix.
+
+\paragraph{Reproducibility.}
+Links refer to the project
+\begin{center}
+\url{https://github.com/tomabou/linear_matroid_parity_nr32}
+\end{center}
+\noindent
+The project uses Lean 4.34.1 and pins mathlib to revision\\
+\code{d13f23b723b8a846827a245b89c10fc7d3f11612}.
+
+From the project root, run \filelink{scripts/verify.sh}{bash scripts/verify.sh}
+with Git, Python and the Lean toolchain manager installed.
+The \filelink{VERIFICATION.md}{verification guide} also gives a
+Linux archive procedure. The checks build the library, inspect
+all 1,686 project modules, run regression tests, verify both
+independently restated theorems, replay the kernel checks with
+\code{leanchecker -v -{}-fresh UMP} and check the review file.
+Both main theorems report the axiom dependencies \code{propext},
+\code{Classical.choice} and \code{Quot.sound}.
+The SHA-256 digest of \filelink{PROOF-SHA256SUMS}{PROOF-SHA256SUMS}
+identifies the proof inputs independently of later revisions.
+\begin{center}
+\footnotesize\texttt{6fda4985399d9d887ea58df4b109d94c18dee051d7b639e0d4cddc7d64e1889b}
+\end{center}
+
+\section{Further directions}
+Can one remove the additive width term over an arbitrary field?
+For the present method it would suffice to implement the ordering
+and union operations of Section~\ref{sec:phasecost} in $O(Nr)$
+time per search, uniformly in $N$. Another question is whether
+the static representation of a positive cut can be maintained
+for a sparse graphic input without materializing the dense
+fundamental matrix. For practical implementations the choice of
+panel widths and multiplication formulas at moderate ranks remains
+to be studied.
+
+\paragraph{AI assistance.}
+AI tools assisted with the mathematical arguments, the Lean
+formalization, the drafting and revision of the manuscript, and
+consistency checks. The Lean proof verifies the formal statements.
+The mathematical exposition remains subject to independent review.
+
+\clearpage
+
+\begingroup
+\linespread{1.045}\small
+\phantomsection\pdfbookmark[1]{References}{refs}
+\begin{thebibliography}{99}
+\raggedright\setlength{\itemsep}{4pt}
+\bibitem{AVZ}
+A.~Amanov, M.~van den Berg, and J.~Zuiddam.
+Multiplying matrices via polynomials: exposition and barriers.
+\href{https://arxiv.org/abs/2610.30054v1}{arXiv:2610.30054v1}, 2026.
+
+\bibitem{CLL}
+H.~Y. Cheung, L.~C. Lau, and K.~M. Leung.
+Algebraic algorithms for linear matroid parity problems.
+\emph{ACM Transactions on Algorithms}, 10(3), 2014.
+\href{https://doi.org/10.1145/2601066}{doi:10.1145/2601066}.
+
+\bibitem{GS}
+H.~N. Gabow and M.~Stallmann.
+An augmenting path algorithm for linear matroid parity.
+\emph{Combinatorica}, 6(2), 123--150, 1986.
+\href{https://doi.org/10.1007/BF02579169}{doi:10.1007/BF02579169}.
+
+\bibitem{GI}
+J.~Geelen and S.~Iwata.
+Matroid matching via mixed skew-symmetric matrices.
+\emph{Combinatorica}, 25(2), 187--215, 2005.
+\href{https://doi.org/10.1007/s00493-005-0013-7}{doi:10.1007/s00493-005-0013-7}.
+
+\bibitem{HI}
+K.~Hamada and S.~Iwata.
+A shortest augmenting path algorithm for linear matroid parity.
+\href{https://arxiv.org/abs/2610.03030v2}{arXiv:2610.03030v2}, 2026.
+
+\bibitem{HK}
+J.~E. Hopcroft and R.~M. Karp.
+An $n^{5/2}$ algorithm for maximum matchings in bipartite graphs.
+\emph{SIAM Journal on Computing}, 2(4), 225--231, 1973.
+\href{https://doi.org/10.1137/0202019}{doi:10.1137/0202019}.
+
+\bibitem{IK}
+S.~Iwata and Y.~Kobayashi.
+A weighted linear matroid parity algorithm.
+\emph{SIAM Journal on Computing}, 51(2), STOC17-238--STOC17-280, 2022.
+\href{https://doi.org/10.1137/17M1141709}{doi:10.1137/17M1141709}.
+
+\bibitem{JK}
+P.~M. Jensen and B.~Korte.
+Complexity of matroid property algorithms.
+\emph{SIAM Journal on Computing}, 11(1), 184--190, 1982.
+\href{https://doi.org/10.1137/0211014}{doi:10.1137/0211014}.
+
+\bibitem{Lawler}
+E.~L. Lawler.
+\emph{Combinatorial Optimization: Networks and Matroids}.
+Holt, Rinehart and Winston, 1976.
+
+\bibitem{Applications}
+L.~Lov\'asz.
+Matroid matching and some applications.
+\emph{Journal of Combinatorial Theory, Series B}, 28(2), 208--236, 1980.
+\href{https://doi.org/10.1016/0095-8956(80)90066-0}{doi:10.1016/0095-8956(80)90066-0}.
+
+\bibitem{Lovasz}
+L.~Lov\'asz.
+The matroid matching problem.
+In \emph{Algebraic Methods in Graph Theory}, Vol.~II,
+Colloquia Mathematica Societatis J\'anos Bolyai 25,
+495--517. North-Holland, 1981.
+
+\bibitem{WordParity}
+K.~Matoya.
+\href{https://github.com/tomabou/weighted-linear-matroid-parity/tree/word-ram-v1}{Weighted linear matroid parity on a word RAM, verified in Lean}.
+Lean formalization, release \code{word-ram-v1}.
+
+\bibitem{OAI}
+OpenAI.
+\href{https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/docs/107.md}{Exact square and rectangular matrix multiplication exponents over every field}.
+Lean formalization, \href{https://github.com/openai/math/blob/0a7d702ba75db81ba09de7600adeefcd637588c1/lean/OAI/LinearAlgebra/MatrixExponent/Integral/UpperBound.lean\#L307}{\code{Integral.witness}},
+repository \code{openai/math}, revision \code{0a7d702ba75db81ba09de7600adeefcd637588c1}.
+
+\bibitem{Terao}
+T.~Terao.
+Faster graphic matroid parity: Breaking the $nm$ time complexity barrier.
+\href{https://arxiv.org/abs/2611.02287v2}{arXiv:2611.02287v2}, 2026.
+
+\bibitem{Uz}
+P.~Uzna\'nski.
+Rectangular matrix multiplication from polynomial products.
+\href{https://arxiv.org/abs/2610.10494v2}{arXiv:2610.10494v2}, 2026.
+\end{thebibliography}
+\endgroup
+\end{document}
